@@ -20,10 +20,10 @@
     ├── usa/corvette-z06.jpg
     ├── uk/mclaren-750s.jpg
     ├── sweden/koenigsegg-jesko.jpg
-    ├── france/bugatti-tourbillon.svg
-    ├── korea/hyundai-ioniq-5n.svg
-    ├── china/yangwang-u9.svg
-    └── croatia/rimac-nevera-r.svg
+    ├── france/bugatti-tourbillon.jpg
+    ├── korea/hyundai-ioniq-5n.jpg
+    ├── china/yangwang-u9.jpg
+    └── croatia/rimac-nevera-r.jpg
 ```
 
 ## GitHub Pages 部署步驟（Deploy from a branch）

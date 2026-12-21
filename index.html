@@ -6,12 +6,12 @@
     <title>全球汽車性能圖鑑｜各國代表車款數據比較</title>
     <meta
       name="description"
-      content="彙整全球十大汽車製造國代表性性能車款，提供馬力、扭力、零百加速、極速、推重比與六軸雷達圖互動比較。"
+      content="彙整全球十五個汽車製造國共一百零八輛跨世代性能車款，提供完整品牌索引牆、品牌專頁、性能二選一問答挑戰、國家與六大品牌分類統計洞察、真實世界產地地圖與六軸雷達圖互動比較。"
     />
     <meta property="og:title" content="全球汽車性能圖鑑｜各國代表車款數據比較" />
     <meta
       property="og:description"
-      content="彙整全球十大汽車製造國代表性性能車款，提供馬力、扭力、零百加速、極速、推重比與六軸雷達圖互動比較。"
+      content="彙整全球十五個汽車製造國共一百零八輛跨世代性能車款，提供完整品牌索引牆、品牌專頁、性能二選一問答挑戰、國家與六大品牌分類統計洞察、真實世界產地地圖與六軸雷達圖互動比較。"
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -22,6 +22,13 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="css/styles.css" />
+    <script>
+      try {
+        if (window.localStorage.getItem('global_car_theme_v1') === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (_e) {}
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">跳至主要內容</a>
@@ -32,19 +39,183 @@
 
         <nav class="main-nav" aria-label="主要導覽">
           <a href="#overview" class="nav-link is-active" data-route="overview">性能總覽</a>
+          <a href="#origin-map" class="nav-link" data-route="origin-map">產地地圖</a>
           <a href="#garage" class="nav-link" data-route="garage">國家車庫</a>
           <a href="#favorites" class="nav-link" data-route="favorites">收藏清單</a>
           <a href="#compare" class="nav-link" data-route="compare">對決儀表</a>
+          <a href="#insights" class="nav-link" data-route="insights">統計洞察</a>
+          <a href="#brands" class="nav-link" data-route="brands">品牌總覽</a>
+          <a href="#quiz" class="nav-link" data-route="quiz">問答挑戰</a>
           <a href="#leaderboard" class="nav-link" data-route="leaderboard">數據排行</a>
         </nav>
 
         <div class="header-action">
-          <button type="button" id="header-duel-btn" class="btn btn-primary">
+          <button
+            type="button"
+            id="quick-search-open-btn"
+            class="header-search-btn"
+            aria-label="開啟全站快速搜尋（快捷鍵 / 或 Ctrl+K）"
+            title="全站快速搜尋 (/)"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+            </svg>
+            <span class="header-search-label">搜尋</span>
+            <kbd class="header-search-kbd">/</kbd>
+          </button>
+
+          <div class="unit-switcher-wrap">
+            <button
+              type="button"
+              id="unit-menu-btn"
+              class="btn btn-subtle unit-menu-btn"
+              aria-expanded="false"
+              aria-controls="unit-popover"
+              aria-label="切換顯示單位"
+            >
+              <span id="unit-menu-summary" class="tabular-nums">PS · km/h · kg</span>
+            </button>
+            <div id="unit-popover" class="unit-popover" role="dialog" aria-label="全站顯示單位設定" hidden>
+              <div class="unit-popover-head">
+                <span class="unit-popover-title">全站顯示單位</span>
+                <div class="unit-presets">
+                  <button type="button" class="unit-preset-btn" data-unit-preset="metric">公制</button>
+                  <button type="button" class="unit-preset-btn" data-unit-preset="imperial">英制</button>
+                </div>
+              </div>
+              <div class="unit-group">
+                <span class="unit-group-label">馬力單位</span>
+                <div class="segmented-bar unit-seg-bar" data-unit-group="power">
+                  <button type="button" class="seg-btn is-active" data-unit-kind="power" data-unit-value="ps">PS</button>
+                  <button type="button" class="seg-btn" data-unit-kind="power" data-unit-value="hp">hp</button>
+                  <button type="button" class="seg-btn" data-unit-kind="power" data-unit-value="kw">kW</button>
+                </div>
+              </div>
+              <div class="unit-group">
+                <span class="unit-group-label">速度單位</span>
+                <div class="segmented-bar unit-seg-bar" data-unit-group="speed">
+                  <button type="button" class="seg-btn is-active" data-unit-kind="speed" data-unit-value="kmh">km/h</button>
+                  <button type="button" class="seg-btn" data-unit-kind="speed" data-unit-value="mph">mph</button>
+                </div>
+              </div>
+              <div class="unit-group">
+                <span class="unit-group-label">重量 / 扭力</span>
+                <div class="segmented-bar unit-seg-bar" data-unit-group="weight">
+                  <button type="button" class="seg-btn is-active" data-unit-kind="weight" data-unit-value="kg">kg / Nm</button>
+                  <button type="button" class="seg-btn" data-unit-kind="weight" data-unit-value="lb">lb / lb-ft</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            class="theme-toggle-btn"
+            aria-label="切換淺色或深色主題"
+            aria-pressed="false"
+            title="切換淺色 / 深色主題"
+          >
+            <svg class="theme-icon icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2" x2="12" y2="4"></line>
+              <line x1="12" y1="20" x2="12" y2="22"></line>
+              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
+              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
+              <line x1="2" y1="12" x2="4" y2="12"></line>
+              <line x1="20" y1="12" x2="22" y2="12"></line>
+              <line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line>
+              <line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line>
+            </svg>
+            <svg class="theme-icon icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <button type="button" id="header-duel-btn" class="btn btn-primary header-duel-btn">
             雙車對決 <span id="duel-count-inline" class="tabular-nums">(2)</span>
+          </button>
+
+          <button
+            type="button"
+            id="mobile-menu-btn"
+            class="mobile-menu-btn"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="開啟導覽選單"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
           </button>
         </div>
       </div>
+      <div class="scroll-progress-track" aria-hidden="true">
+        <div id="scroll-progress-bar" class="scroll-progress-bar"></div>
+      </div>
     </header>
+
+    <!-- 手機版漢堡導覽抽屜 -->
+    <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" hidden></div>
+    <aside id="mobile-nav-drawer" class="mobile-nav-drawer" aria-label="手機版導覽選單" hidden>
+      <div class="mobile-drawer-head">
+        <span class="mobile-drawer-title">導覽與單位設定</span>
+        <button type="button" id="mobile-drawer-close" class="modal-close" aria-label="關閉導覽選單">關閉</button>
+      </div>
+      <nav class="mobile-drawer-nav" aria-label="行動裝置章節導覽">
+        <a href="#overview" class="mobile-nav-link is-active" data-route="overview">性能總覽</a>
+        <a href="#origin-map" class="mobile-nav-link" data-route="origin-map">產地地圖</a>
+        <a href="#garage" class="mobile-nav-link" data-route="garage">國家車庫</a>
+        <a href="#favorites" class="mobile-nav-link" data-route="favorites">收藏清單</a>
+        <a href="#compare" class="mobile-nav-link" data-route="compare">對決儀表</a>
+        <a href="#insights" class="mobile-nav-link" data-route="insights">統計洞察</a>
+        <a href="#brands" class="mobile-nav-link" data-route="brands">品牌總覽</a>
+        <a href="#quiz" class="mobile-nav-link" data-route="quiz">問答挑戰</a>
+        <a href="#leaderboard" class="mobile-nav-link" data-route="leaderboard">數據排行</a>
+      </nav>
+      <div class="mobile-drawer-units">
+        <div class="unit-popover-head">
+          <span class="unit-popover-title">顯示單位</span>
+          <div class="unit-presets">
+            <button type="button" class="unit-preset-btn" data-unit-preset="metric">公制</button>
+            <button type="button" class="unit-preset-btn" data-unit-preset="imperial">英制</button>
+          </div>
+        </div>
+        <div class="unit-group">
+          <span class="unit-group-label">馬力</span>
+          <div class="segmented-bar unit-seg-bar" data-unit-group="power">
+            <button type="button" class="seg-btn is-active" data-unit-kind="power" data-unit-value="ps">PS</button>
+            <button type="button" class="seg-btn" data-unit-kind="power" data-unit-value="hp">hp</button>
+            <button type="button" class="seg-btn" data-unit-kind="power" data-unit-value="kw">kW</button>
+          </div>
+        </div>
+        <div class="unit-group">
+          <span class="unit-group-label">速度</span>
+          <div class="segmented-bar unit-seg-bar" data-unit-group="speed">
+            <button type="button" class="seg-btn is-active" data-unit-kind="speed" data-unit-value="kmh">km/h</button>
+            <button type="button" class="seg-btn" data-unit-kind="speed" data-unit-value="mph">mph</button>
+          </div>
+        </div>
+        <div class="unit-group">
+          <span class="unit-group-label">重量 / 扭力</span>
+          <div class="segmented-bar unit-seg-bar" data-unit-group="weight">
+            <button type="button" class="seg-btn is-active" data-unit-kind="weight" data-unit-value="kg">kg / Nm</button>
+            <button type="button" class="seg-btn" data-unit-kind="weight" data-unit-value="lb">lb / lb-ft</button>
+          </div>
+        </div>
+      </div>
+      <div class="mobile-drawer-footer">
+        <button type="button" id="mobile-theme-toggle-btn" class="btn btn-secondary mobile-duel-btn" aria-pressed="false">
+          切換為淺色主題
+        </button>
+        <button type="button" id="mobile-duel-btn" class="btn btn-primary mobile-duel-btn">
+          前往雙車對決 <span id="mobile-duel-count" class="tabular-nums">(2)</span>
+        </button>
+      </div>
+    </aside>
 
     <main id="main-content">
       <!-- 區塊一：主視覺旗艦展示與全球指標帶 -->
@@ -52,10 +223,10 @@
         <div class="container">
           <div class="hero-grid">
             <div class="hero-copy">
-              <p class="eyebrow">橫跨歐亞美十國 · 工程實測基準</p>
+              <p class="eyebrow">橫跨歐亞美澳十五國 · 工程實測基準</p>
               <h1 class="hero-title">全球汽車工業的極限坐標</h1>
               <p class="hero-lead">
-                從紐柏林北環的機械抓地力，到純電四馬達的瞬間爆發力。透過統一的動力、推重比與空氣力學指標，直接比對十個汽車製造強國的旗艦代表作。
+                從紐柏林北環的機械抓地力，到純電四馬達、歐洲精品超跑、澳洲 Bathurst 傳奇、古典紀錄王與特色拉力房跑。透過統一指標，直接比對全球十五國共一百零八輛跨世代性能名駒。
               </p>
 
               <div class="hero-actions">
@@ -95,15 +266,15 @@
 
           <div class="kpi-strip" aria-label="資料庫核心指標">
             <div class="kpi-cell">
-              <span class="kpi-label">收錄汽車強國</span>
-              <strong class="kpi-value tabular-nums">10 <span class="kpi-unit">國</span></strong>
+              <span class="kpi-label">收錄國別與車款</span>
+              <strong class="kpi-value tabular-nums" id="kpi-total-cars">15 <span class="kpi-unit">國</span> · 108 <span class="kpi-unit">輛</span></strong>
             </div>
             <div class="kpi-cell">
               <span class="kpi-label">最高峰值馬力</span>
               <strong class="kpi-value tabular-nums" id="kpi-max-hp">2,107 <span class="kpi-unit">PS</span></strong>
             </div>
             <div class="kpi-cell">
-              <span class="kpi-label">最快 0–100 km/h</span>
+              <span class="kpi-label" id="kpi-best-accel-label">最快 0–100 km/h</span>
               <strong class="kpi-value tabular-nums" id="kpi-best-accel">1.81 <span class="kpi-unit">秒</span></strong>
             </div>
             <div class="kpi-cell">
@@ -114,16 +285,41 @@
         </div>
       </section>
 
+      <!-- 互動式十國產地分布地圖 -->
+      <section id="origin-map" class="section-block section-surface" data-section="origin-map">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">01. 全球產地地圖</p>
+              <h2 class="section-title">互動式十五國造車版圖與代表名駒</h2>
+            </div>
+            <div class="segmented-bar map-zoom-bar" id="map-zoom-controls" role="group" aria-label="地圖檢視範圍">
+              <button type="button" class="seg-btn is-active" data-map-zoom="global">全球視角</button>
+              <button type="button" class="seg-btn" data-map-zoom="europe">歐洲聚落放大</button>
+              <button type="button" class="seg-btn" data-map-zoom="asia-oceania">亞太與澳洲</button>
+            </div>
+          </div>
+
+          <div class="origin-map-layout">
+            <div class="origin-map-stage">
+              <div id="origin-map-svg-wrap" class="origin-map-svg-wrap" aria-label="十五國汽車產地真實世界互動地圖"></div>
+              <div id="origin-map-strip" class="origin-map-strip" role="group" aria-label="快速切換產地國家"></div>
+            </div>
+            <aside id="origin-map-detail" class="origin-map-detail" aria-live="polite"></aside>
+          </div>
+        </div>
+      </section>
+
       <!-- 區塊二：各國代表車款庫與多維篩選 -->
       <section id="garage" class="section-block" data-section="garage">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="section-kicker">01. 各國代表車庫</p>
+              <p class="section-kicker">02. 各國代表車庫</p>
               <h2 class="section-title">依地區、動力形式與性能指標篩選</h2>
             </div>
             <p class="section-desc">
-              點選任一車款可開啟完整技術規格，或加入最多三輛車進行同場性能對決。
+              收錄十五國共 108 輛跨世代名駒（德國、美國、瑞典各 8 輛，其餘國家各 7 輛），持續擴充既有五十三個品牌的傳奇陣容。
             </p>
           </div>
 
@@ -137,7 +333,7 @@
                 aria-selected="true"
                 data-garage-view="all"
               >
-                全部車庫 <span id="garage-all-count" class="tabular-nums">(10)</span>
+                全部車庫 <span id="garage-all-count" class="tabular-nums">(108)</span>
               </button>
               <button
                 type="button"
@@ -152,14 +348,71 @@
             </div>
 
             <div class="favorites-quick-actions" id="favorites-quick-actions" hidden>
+              <button type="button" id="share-favorites-btn" class="btn btn-secondary">
+                複製收藏連結
+              </button>
               <button type="button" id="compare-favorites-btn" class="btn btn-secondary">
-                前兩輛送入對決
+                前四輛送入對決
               </button>
               <button type="button" id="clear-favorites-btn" class="btn btn-subtle">
                 清空收藏清單
               </button>
             </div>
+
+            <div class="garage-quick-links">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                id="toggle-finder-btn"
+                aria-expanded="false"
+                aria-controls="car-finder-panel"
+              >
+                推薦篩選引導
+              </button>
+              <a href="#custom-simulator" class="btn btn-subtle" id="jump-custom-sim-btn">自訂車款試算 ↓</a>
+            </div>
           </div>
+
+          <!-- 偏好條件推薦引導面板 -->
+          <section id="car-finder-panel" class="car-finder-panel" aria-labelledby="car-finder-title" hidden>
+            <div class="car-finder-head">
+              <div>
+                <h3 id="car-finder-title" class="panel-title">依偏好條件推薦代表車款</h3>
+                <span class="panel-note">選擇預算、駕馭取向與動力架構，即時算出最契合的三輛代表車款</span>
+              </div>
+              <button type="button" id="finder-reset-btn" class="sim-inline-link">重設條件</button>
+            </div>
+            <div class="finder-controls">
+              <div class="finder-group">
+                <span class="finder-label">預算區間（參考售價）</span>
+                <div class="segmented-bar finder-seg-bar" id="finder-budget" role="group" aria-label="預算區間">
+                  <button type="button" class="seg-btn is-active" data-finder-budget="all">不限預算</button>
+                  <button type="button" class="seg-btn" data-finder-budget="entry">親民 &lt;$150k</button>
+                  <button type="button" class="seg-btn" data-finder-budget="mid">主力 $150k–$600k</button>
+                  <button type="button" class="seg-btn" data-finder-budget="hyper">頂級 $600k+</button>
+                </div>
+              </div>
+              <div class="finder-group">
+                <span class="finder-label">駕馭風格</span>
+                <div class="segmented-bar finder-seg-bar" id="finder-style" role="group" aria-label="駕馭風格">
+                  <button type="button" class="seg-btn is-active" data-finder-style="balanced">均衡全能</button>
+                  <button type="button" class="seg-btn" data-finder-style="track">賽道彎道</button>
+                  <button type="button" class="seg-btn" data-finder-style="speed">直線極速</button>
+                  <button type="button" class="seg-btn" data-finder-style="value">性價首選</button>
+                </div>
+              </div>
+              <div class="finder-group">
+                <span class="finder-label">動力偏好</span>
+                <div class="segmented-bar finder-seg-bar" id="finder-powertrain" role="group" aria-label="動力偏好">
+                  <button type="button" class="seg-btn is-active" data-finder-pt="all">不限動力</button>
+                  <button type="button" class="seg-btn" data-finder-pt="ice">純燃油</button>
+                  <button type="button" class="seg-btn" data-finder-pt="hybrid">油電混合</button>
+                  <button type="button" class="seg-btn" data-finder-pt="ev">純電動</button>
+                </div>
+              </div>
+            </div>
+            <div id="finder-results" class="finder-results" aria-live="polite"></div>
+          </section>
 
           <div class="toolbar">
             <div class="filter-groups">
@@ -168,6 +421,7 @@
                 <button type="button" class="seg-btn" data-region="europe">歐洲</button>
                 <button type="button" class="seg-btn" data-region="asia">亞洲</button>
                 <button type="button" class="seg-btn" data-region="americas">美洲</button>
+                <button type="button" class="seg-btn" data-region="oceania">大洋洲</button>
               </div>
 
               <div class="segmented-bar" id="powertrain-filters" role="group" aria-label="動力形式篩選">
@@ -176,9 +430,30 @@
                 <button type="button" class="seg-btn" data-powertrain="hybrid">油電混合</button>
                 <button type="button" class="seg-btn" data-powertrain="ev">純電動</button>
               </div>
+
+              <div class="segmented-bar" id="era-filters" role="group" aria-label="世代篩選">
+                <button type="button" class="seg-btn is-active" data-era="all">全部世代</button>
+                <button type="button" class="seg-btn" data-era="modern">現代車款 (2018+)</button>
+                <button type="button" class="seg-btn" data-era="classic">經典傳奇 (≤2017)</button>
+              </div>
+
+              <div class="segmented-bar brand-cat-bar" id="brand-category-filters" role="group" aria-label="品牌分類篩選">
+                <button type="button" class="seg-btn is-active" data-brand-cat="all">全部品牌系</button>
+                <button type="button" class="seg-btn" data-brand-cat="hyper-boutique">獨立超跑廠</button>
+                <button type="button" class="seg-btn" data-brand-cat="euro-icons">歐系豪華性能</button>
+                <button type="button" class="seg-btn" data-brand-cat="euro-specialty">歐陸運動與拉力</button>
+                <button type="button" class="seg-btn" data-brand-cat="jp-kr-perf">日韓性能品牌</button>
+                <button type="button" class="seg-btn" data-brand-cat="us-au-muscle">美澳肌肉性能</button>
+                <button type="button" class="seg-btn" data-brand-cat="cn-new-energy">中國新世代</button>
+              </div>
             </div>
 
             <div class="search-sort-group">
+              <label class="sr-only" for="brand-select">依品牌篩選</label>
+              <select id="brand-select" class="select-control brand-select-control">
+                <option value="all">全部品牌</option>
+              </select>
+
               <label class="sr-only" for="car-search">搜尋國家或車款</label>
               <input
                 id="car-search"
@@ -192,14 +467,191 @@
               <select id="car-sort" class="select-control">
                 <option value="hp-desc">馬力由高到低</option>
                 <option value="accel-asc">零百加速最快</option>
+                <option value="quarter-asc">零四 400m 最快</option>
                 <option value="speed-desc">極速由高到低</option>
                 <option value="pwr-desc">馬力重量比最佳</option>
+                <option value="ring-asc">紐柏林單圈最快</option>
+                <option value="price-asc">售價由低到高</option>
               </select>
             </div>
           </div>
 
-          <div id="garage-status" class="garage-status" aria-live="polite"></div>
+          <div id="recent-viewed-bar" class="recent-viewed-bar" aria-label="最近瀏覽車款" hidden>
+            <div class="recent-viewed-head">
+              <span class="recent-viewed-label">最近瀏覽回顧</span>
+              <button type="button" id="recent-clear-btn" class="recent-clear-btn">清除紀錄</button>
+            </div>
+            <div id="recent-viewed-list" class="recent-viewed-list"></div>
+          </div>
+
+          <div class="garage-status-row">
+            <div id="garage-status" class="garage-status" aria-live="polite"></div>
+            <div class="garage-status-actions">
+              <button type="button" id="share-filter-btn" class="garage-inline-btn">複製篩選連結</button>
+              <button type="button" id="garage-quick-reset-btn" class="garage-inline-btn" hidden>清除篩選</button>
+            </div>
+          </div>
           <div id="car-grid" class="car-grid"></div>
+
+          <!-- 自訂車款試算面板 -->
+          <div id="custom-simulator" class="custom-sim-panel" aria-labelledby="custom-sim-title">
+            <div class="custom-sim-head">
+              <div>
+                <p class="section-kicker">自訂工程試算</p>
+                <h3 id="custom-sim-title" class="custom-sim-title">自訂車款馬力與車重性能試算</h3>
+              </div>
+              <p class="custom-sim-desc">
+                手動輸入馬力、車重與傳動設定，即時推算推重比、加速極速表現並同步繪製六軸雷達預測圖。
+              </p>
+            </div>
+
+            <div id="sim-share-banner" class="sim-share-banner" role="status" hidden>
+              <span id="sim-share-banner-text">已從分享連結載入自訂車款設定</span>
+              <button type="button" id="sim-share-dismiss" class="sim-inline-link">關閉提示</button>
+            </div>
+
+            <div class="custom-sim-grid">
+              <form id="custom-sim-form" class="custom-sim-form" novalidate>
+                <div class="sim-field">
+                  <label for="sim-name" class="sim-label">自訂車款名稱</label>
+                  <input
+                    id="sim-name"
+                    type="text"
+                    class="input-control"
+                    value="自訂性能概念車"
+                    maxlength="40"
+                    placeholder="輸入車款名稱..."
+                  />
+                </div>
+
+                <div class="sim-row-2">
+                  <div class="sim-field">
+                    <label for="sim-hp" class="sim-label">
+                      <span id="sim-hp-label">最大馬力 (PS)</span>
+                      <span class="sim-label-val tabular-nums" id="sim-hp-readout">750 PS</span>
+                    </label>
+                    <input
+                      id="sim-hp"
+                      type="number"
+                      class="input-control tabular-nums"
+                      min="120"
+                      max="2500"
+                      step="5"
+                      value="750"
+                    />
+                    <input
+                      id="sim-hp-range"
+                      type="range"
+                      class="sim-range"
+                      min="120"
+                      max="2500"
+                      step="5"
+                      value="750"
+                      aria-label="最大馬力滑桿"
+                    />
+                  </div>
+
+                  <div class="sim-field">
+                    <label for="sim-weight" class="sim-label">
+                      <span id="sim-weight-label">整備車重 (kg)</span>
+                      <span class="sim-label-val tabular-nums" id="sim-weight-readout">1,420 kg</span>
+                    </label>
+                    <input
+                      id="sim-weight"
+                      type="number"
+                      class="input-control tabular-nums"
+                      min="700"
+                      max="2800"
+                      step="10"
+                      value="1420"
+                    />
+                    <input
+                      id="sim-weight-range"
+                      type="range"
+                      class="sim-range"
+                      min="700"
+                      max="2800"
+                      step="10"
+                      value="1420"
+                      aria-label="整備車重滑桿"
+                    />
+                  </div>
+                </div>
+
+                <div class="sim-row-3">
+                  <div class="sim-field">
+                    <label for="sim-powertrain" class="sim-label">動力架構</label>
+                    <select id="sim-powertrain" class="select-control">
+                      <option value="ice">純燃油</option>
+                      <option value="hybrid">油電混合</option>
+                      <option value="ev">純電動</option>
+                    </select>
+                  </div>
+
+                  <div class="sim-field">
+                    <label for="sim-drivetrain" class="sim-label">驅動方式</label>
+                    <select id="sim-drivetrain" class="select-control">
+                      <option value="awd">四輪驅動 (AWD)</option>
+                      <option value="rwd" selected>後輪驅動 (MR/RR)</option>
+                      <option value="fwd">前輪驅動 (FF)</option>
+                    </select>
+                  </div>
+
+                  <div class="sim-field">
+                    <label for="sim-aero" class="sim-label">空力設定</label>
+                    <select id="sim-aero" class="select-control">
+                      <option value="street">低風阻街道</option>
+                      <option value="sport" selected>平衡空力套件</option>
+                      <option value="track">高下壓力賽道</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="sim-field">
+                  <label for="sim-benchmark" class="sim-label">雷達圖對照車款（疊加比對）</label>
+                  <select id="sim-benchmark" class="select-control"></select>
+                </div>
+
+                <div class="sim-form-actions">
+                  <button type="button" id="sim-send-compare-btn" class="btn btn-primary">
+                    送入對決儀表比對
+                  </button>
+                  <button type="button" id="sim-save-build-btn" class="btn btn-secondary">
+                    儲存至清單
+                  </button>
+                  <button type="button" id="sim-share-btn" class="btn btn-subtle">
+                    複製分享連結
+                  </button>
+                  <button type="button" id="sim-reset-btn" class="btn btn-subtle">
+                    重設預設
+                  </button>
+                </div>
+                <div id="sim-status-msg" class="sim-status-msg" role="status" aria-live="polite"></div>
+              </form>
+
+              <div class="custom-sim-output">
+                <div class="sim-kpi-grid" id="sim-kpi-grid" aria-live="polite"></div>
+                <div class="sim-radar-box">
+                  <div class="panel-head">
+                    <h4 class="panel-title">即時預測六軸雷達圖</h4>
+                    <span class="panel-note">隨馬力與車重參數即時演算</span>
+                  </div>
+                  <div id="sim-radar-container" class="sim-radar-container"></div>
+                  <div id="sim-radar-legend" class="radar-legend"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sim-saved-panel" id="sim-saved-panel" aria-labelledby="sim-saved-title">
+              <div class="sim-saved-head">
+                <h4 id="sim-saved-title" class="panel-title">
+                  已儲存的自訂車款清單 <span id="sim-saved-count" class="tabular-nums sim-saved-count">(0)</span>
+                </h4>
+                <span class="panel-note">儲存於瀏覽器本機，可直接載入、複製分享連結或送入對決席位</span>
+              </div>
+              <div id="sim-saved-list" class="sim-saved-list"></div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -208,15 +660,24 @@
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="section-kicker">02. 性能對決儀表</p>
+              <p class="section-kicker">03. 性能對決儀表</p>
               <h2 class="section-title">六軸性能雷達與實測參數橫向比對</h2>
             </div>
-            <div class="preset-matchups" id="preset-matchups" aria-label="經典對決組合">
-              <button type="button" class="btn btn-subtle" data-preset="germany,italy">德義賽道之爭</button>
-              <button type="button" class="btn btn-subtle" data-preset="uk,usa">英美 V8 對決</button>
-              <button type="button" class="btn btn-subtle" data-preset="croatia,china,korea">純電陣容極限</button>
-              <button type="button" class="btn btn-subtle" data-preset="sweden,france">極速王者對話</button>
+            <div class="compare-header-actions">
+              <div class="preset-matchups" id="preset-matchups" aria-label="經典對決組合">
+                <button type="button" class="btn btn-subtle" data-preset="sweden,france-2,croatia,china-2">全球極速四強</button>
+                <button type="button" class="btn btn-subtle" data-preset="germany-2,germany,germany-3">德國三世代</button>
+                <button type="button" class="btn btn-subtle" data-preset="australia-2,czechia,netherlands-2,austria">精品賽道四強</button>
+                <button type="button" class="btn btn-subtle" data-preset="japan-3,spain-2,czechia-2,korea-2">鋼砲四國志</button>
+              </div>
+              <button type="button" id="share-duel-btn" class="btn btn-subtle">複製對決連結</button>
+              <button type="button" id="export-duel-png-btn" class="btn btn-secondary">匯出對決圖卡 PNG</button>
             </div>
+          </div>
+
+          <div class="country-duel-strip" aria-label="同國車款內戰快速切換">
+            <span class="country-duel-label">同國內戰</span>
+            <div id="country-duel-bar" class="country-duel-bar" role="group" aria-label="選擇國家啟動同場對決"></div>
           </div>
 
           <div class="compare-selectors" id="compare-selectors">
@@ -231,6 +692,10 @@
             <div class="selector-slot">
               <label for="slot-2" class="slot-label slot-color-2">對決席位 C（選填）</label>
               <select id="slot-2" class="select-control slot-select" data-slot="2"></select>
+            </div>
+            <div class="selector-slot">
+              <label for="slot-3" class="slot-label slot-color-3">對決席位 D（選填）</label>
+              <select id="slot-3" class="select-control slot-select" data-slot="3"></select>
             </div>
           </div>
 
@@ -253,6 +718,17 @@
             </div>
           </div>
 
+          <div class="drag-race-panel" id="drag-race-panel" aria-labelledby="drag-race-title">
+            <div class="drag-race-head">
+              <div>
+                <h3 id="drag-race-title" class="panel-title">動態直線加速競速模擬</h3>
+                <span class="panel-note">依據目前對決席位車款的實測加速、零四時間與極速曲線即時同步起跑</span>
+              </div>
+              <div id="drag-race-controls" class="drag-race-controls"></div>
+            </div>
+            <div id="drag-race-stage" class="drag-race-stage"></div>
+          </div>
+
           <div class="matrix-wrapper">
             <table class="compare-table" id="compare-matrix">
               <thead>
@@ -264,24 +740,268 @@
         </div>
       </section>
 
-      <!-- 區塊四：全球性能數據排行表 -->
-      <section id="leaderboard" class="section-block" data-section="leaderboard">
+      <!-- 區塊四：國家與動力架構統計總覽 -->
+      <section id="insights" class="section-block" data-section="insights">
         <div class="container">
           <div class="section-header">
             <div>
-              <p class="section-kicker">03. 全球數據總表</p>
-              <h2 class="section-title">十國旗艦車款完整性能排行榜</h2>
+              <p class="section-kicker">04. 跨國統計洞察</p>
+              <h2 class="section-title">國家與動力架構性能統計總覽</h2>
             </div>
-            <button type="button" id="export-csv-btn" class="btn btn-secondary">匯出 CSV 數據表</button>
+            <p class="section-desc">
+              彙整十五國共 108 輛車款與六大品牌分類之平均馬力、極速、加速效率與售價區間分布，點擊長條可直接篩選對應車庫。
+            </p>
+          </div>
+
+          <div id="insights-powertrain-grid" class="insights-pt-grid" aria-live="polite"></div>
+
+          <div class="insights-workspace">
+            <div class="insights-panel insights-chart-panel">
+              <div class="insights-panel-head">
+                <div>
+                  <h3 class="panel-title">十五國核心性能指標均值排行</h3>
+                  <span class="panel-note">顏色區分洲別（藍：歐洲 · 琥珀：亞洲 · 玫紅：美洲 · 翠綠：大洋洲）</span>
+                </div>
+                <div class="segmented-bar insights-metric-bar" id="insights-metric-controls" role="group" aria-label="統計指標切換">
+                  <button type="button" class="seg-btn is-active" data-insights-metric="avgHp">平均馬力</button>
+                  <button type="button" class="seg-btn" data-insights-metric="avgTopSpeed">平均極速</button>
+                  <button type="button" class="seg-btn" data-insights-metric="avgAccel">平均加速</button>
+                  <button type="button" class="seg-btn" data-insights-metric="avgPwr">平均推重比</button>
+                  <button type="button" class="seg-btn" data-insights-metric="avgPriceUsdK">平均售價</button>
+                </div>
+              </div>
+              <div id="insights-country-chart" class="insights-country-chart"></div>
+            </div>
+
+            <div class="insights-panel insights-price-panel">
+              <div class="insights-panel-head">
+                <div>
+                  <h3 class="panel-title">售價級距與動力構成分布</h3>
+                  <span class="panel-note">依參考售價（USD）劃分四大級距並標示純燃油 / 油電 / 純電占比</span>
+                </div>
+              </div>
+              <div id="insights-price-bands" class="insights-price-bands"></div>
+              <div class="insights-mini-legend">
+                <span><i class="pt-swatch pt-ice"></i>純燃油</span>
+                <span><i class="pt-swatch pt-hybrid"></i>油電混合</span>
+                <span><i class="pt-swatch pt-ev"></i>純電動</span>
+              </div>
+              <div id="insights-era-summary" class="insights-era-summary"></div>
+            </div>
+          </div>
+
+          <div class="insights-panel insights-brand-panel">
+            <div class="insights-panel-head">
+              <div>
+                <h3 class="panel-title">六大品牌分類性能均值比較</h3>
+                <span class="panel-note">與上方統計指標同步連動，點擊品牌分類長條可直接跳轉車庫篩選該車系</span>
+              </div>
+              <span class="insights-brand-hint tabular-nums" id="insights-brand-metric-label">目前指標：平均馬力</span>
+            </div>
+            <div id="insights-brand-chart" class="insights-brand-chart"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊五：全球品牌總覽索引牆 -->
+      <section id="brands" class="section-block section-surface" data-section="brands">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">05. 品牌索引牆</p>
+              <h2 class="section-title" id="brand-dir-heading">一次瀏覽全部代表汽車品牌</h2>
+            </div>
+            <p class="section-desc">
+              點擊任一品牌卡片立即開啟該品牌專頁，檢視收錄車系、性能均值、馬力分布與傳承脈絡。
+            </p>
+          </div>
+
+          <div class="brand-dir-toolbar">
+            <div class="segmented-bar brand-cat-bar" id="brand-dir-cat-filters" role="group" aria-label="品牌分類篩選">
+              <button type="button" class="seg-btn is-active" data-bdir-cat="all">全部品牌系</button>
+              <button type="button" class="seg-btn" data-bdir-cat="hyper-boutique">獨立超跑廠</button>
+              <button type="button" class="seg-btn" data-bdir-cat="euro-icons">歐系豪華性能</button>
+              <button type="button" class="seg-btn" data-bdir-cat="euro-specialty">歐陸運動與拉力</button>
+              <button type="button" class="seg-btn" data-bdir-cat="jp-kr-perf">日韓性能品牌</button>
+              <button type="button" class="seg-btn" data-bdir-cat="us-au-muscle">美澳肌肉性能</button>
+              <button type="button" class="seg-btn" data-bdir-cat="cn-new-energy">中國新世代</button>
+            </div>
+            <div class="brand-dir-controls">
+              <label class="sr-only" for="brand-dir-search">搜尋品牌或國家</label>
+              <input id="brand-dir-search" type="search" class="input-control" placeholder="搜尋品牌名稱或國家..." autocomplete="off" />
+              <label class="sr-only" for="brand-dir-sort">品牌排序</label>
+              <select id="brand-dir-sort" class="select-control">
+                <option value="hp-desc">均馬力由高到低</option>
+                <option value="count-desc">收錄車數由多到少</option>
+                <option value="year-asc">品牌最早年份</option>
+                <option value="name-asc">品牌名稱 A–Z</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="brand-dir-status" class="garage-status" aria-live="polite"></div>
+          <div id="brand-dir-grid" class="brand-dir-grid"></div>
+        </div>
+      </section>
+
+      <!-- 區塊六：性能二選一問答挑戰 -->
+      <section id="quiz" class="section-block" data-section="quiz">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">06. 性能問答挑戰</p>
+              <h2 class="section-title">性能數據二選一盲測與最高連勝紀錄</h2>
+            </div>
+            <p class="section-desc">
+              隨機抽出兩輛跨國名駒，依據題目指標猜出表現更強或更具歷史的一方。連勝紀錄自動保存於本機瀏覽器。
+            </p>
+          </div>
+
+          <div class="quiz-shell">
+            <div class="quiz-top-bar">
+              <div class="segmented-bar quiz-mode-bar" id="quiz-mode-controls" role="group" aria-label="問答題型切換">
+                <button type="button" class="seg-btn is-active" data-quiz-mode="mixed">綜合隨機</button>
+                <button type="button" class="seg-btn" data-quiz-mode="horsepower">馬力對決</button>
+                <button type="button" class="seg-btn" data-quiz-mode="accelZeroToHundred">零百加速</button>
+                <button type="button" class="seg-btn" data-quiz-mode="topSpeed">最高極速</button>
+                <button type="button" class="seg-btn" data-quiz-mode="powerToWeight">推重比</button>
+                <button type="button" class="seg-btn" data-quiz-mode="nurburgring">北環單圈</button>
+                <button type="button" class="seg-btn" data-quiz-mode="year">誰更經典</button>
+              </div>
+              <div class="quiz-stats-strip tabular-nums" aria-live="polite">
+                <div class="quiz-stat-box"><span class="spec-label">目前連勝</span><strong id="quiz-streak">0</strong></div>
+                <div class="quiz-stat-box is-accent"><span class="spec-label">最高連勝</span><strong id="quiz-best-streak">0</strong></div>
+                <div class="quiz-stat-box"><span class="spec-label">答對率</span><strong id="quiz-accuracy">—</strong></div>
+                <div class="quiz-stat-box"><span class="spec-label">已作答</span><strong id="quiz-total">0</strong></div>
+              </div>
+            </div>
+
+            <div id="quiz-arena" class="quiz-arena" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 區塊七：全球性能數據排行表 -->
+      <section id="leaderboard" class="section-block section-surface" data-section="leaderboard">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">07. 全球數據總表</p>
+              <h2 class="section-title">十五國一百零八輛跨世代性能車款排行榜</h2>
+            </div>
+            <button type="button" id="export-csv-btn" class="btn btn-secondary">匯出篩選結果 CSV</button>
+          </div>
+
+          <div class="scatter-panel" aria-labelledby="scatter-title">
+            <div class="scatter-head">
+              <div>
+                <h3 id="scatter-title" class="panel-title">雙軸性能散佈探索器</h3>
+                <span class="panel-note">顏色區分六大品牌分類 · 點擊下方圖例可篩選品牌系 · 點選氣泡直接開啟規格檔案</span>
+              </div>
+              <label class="scatter-toggle">
+                <input type="checkbox" id="scatter-include-custom" checked />
+                <span>疊加目前自訂試算車款</span>
+              </label>
+            </div>
+            <div class="scatter-presets" id="scatter-presets" role="group" aria-label="散佈圖快速視角">
+              <span class="scatter-preset-label">快速組合</span>
+              <button type="button" class="scatter-preset-btn is-active" data-scatter-preset="horsepower,topSpeed">馬力 × 極速</button>
+              <button type="button" class="scatter-preset-btn" data-scatter-preset="curbWeight,horsepower">車重 × 馬力</button>
+              <button type="button" class="scatter-preset-btn" data-scatter-preset="priceUsdK,topSpeed">售價 × 極速</button>
+              <button type="button" class="scatter-preset-btn" data-scatter-preset="year,accelZeroToHundred">年份 × 加速</button>
+              <button type="button" class="scatter-preset-btn" data-scatter-preset="torque,accelZeroToHundred">扭力 × 加速</button>
+            </div>
+            <div class="scatter-toolbar">
+              <div class="scatter-axis-group">
+                <label class="scatter-axis-field" for="scatter-x-axis">
+                  <span>X 軸</span>
+                  <select id="scatter-x-axis" class="select-control scatter-select">
+                    <option value="horsepower" selected>最大馬力</option>
+                    <option value="torque">峰值扭力</option>
+                    <option value="curbWeight">整備車重</option>
+                    <option value="year">出廠年份</option>
+                    <option value="priceUsdK">參考售價 (萬 USD)</option>
+                    <option value="dragCd">風阻係數 (Cd)</option>
+                    <option value="powerToWeight">推重比</option>
+                  </select>
+                </label>
+                <label class="scatter-axis-field" for="scatter-y-axis">
+                  <span>Y 軸</span>
+                  <select id="scatter-y-axis" class="select-control scatter-select">
+                    <option value="topSpeed" selected>最高極速</option>
+                    <option value="horsepower">最大馬力</option>
+                    <option value="torque">峰值扭力</option>
+                    <option value="accelZeroToHundred">0–100 加速 (秒)</option>
+                    <option value="quarterMileSec">0–400m 零四 (秒)</option>
+                    <option value="nurburgringSeconds">紐柏林單圈 (秒)</option>
+                    <option value="downforceKg">動態下壓力</option>
+                    <option value="powerToWeight">推重比</option>
+                    <option value="priceUsdK">參考售價 (萬 USD)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="segmented-bar scatter-pt-filters" id="scatter-pt-filters" role="group" aria-label="散佈圖動力架構篩選">
+                <button type="button" class="seg-btn is-active" data-scatter-pt="all">全部動力</button>
+                <button type="button" class="seg-btn" data-scatter-pt="ice">純燃油</button>
+                <button type="button" class="seg-btn" data-scatter-pt="hybrid">油電混合</button>
+                <button type="button" class="seg-btn" data-scatter-pt="ev">純電動</button>
+              </div>
+            </div>
+            <div id="scatter-readout" class="scatter-readout tabular-nums" aria-live="polite">
+              移動游標至氣泡查看品牌分類與座標落點，點擊可直接開啟規格檔案
+            </div>
+            <div id="scatter-note" class="scatter-note"></div>
+            <div id="scatter-chart-container" class="scatter-chart-container"></div>
+            <div id="scatter-legend" class="radar-legend scatter-legend-interactive" role="group" aria-label="品牌分類圖例篩選"></div>
+          </div>
+
+          <div class="leaderboard-toolbar" aria-label="排行榜多維篩選">
+            <div class="lb-filter-groups">
+              <div class="segmented-bar" id="lb-region-filters" role="group" aria-label="排行榜地區篩選">
+                <button type="button" class="seg-btn is-active" data-lb-region="all">全部地區</button>
+                <button type="button" class="seg-btn" data-lb-region="europe">歐洲</button>
+                <button type="button" class="seg-btn" data-lb-region="asia">亞洲</button>
+                <button type="button" class="seg-btn" data-lb-region="americas">美洲</button>
+                <button type="button" class="seg-btn" data-lb-region="oceania">大洋洲</button>
+              </div>
+              <div class="segmented-bar" id="lb-powertrain-filters" role="group" aria-label="排行榜動力篩選">
+                <button type="button" class="seg-btn is-active" data-lb-powertrain="all">全部動力</button>
+                <button type="button" class="seg-btn" data-lb-powertrain="ice">純燃油</button>
+                <button type="button" class="seg-btn" data-lb-powertrain="hybrid">油電混合</button>
+                <button type="button" class="seg-btn" data-lb-powertrain="ev">純電動</button>
+              </div>
+              <div class="segmented-bar" id="lb-era-filters" role="group" aria-label="排行榜世代篩選">
+                <button type="button" class="seg-btn is-active" data-lb-era="all">全部世代</button>
+                <button type="button" class="seg-btn" data-lb-era="modern">現代 (2018+)</button>
+                <button type="button" class="seg-btn" data-lb-era="classic">經典 (≤2017)</button>
+              </div>
+              <div class="segmented-bar brand-cat-bar" id="lb-brand-category-filters" role="group" aria-label="排行榜品牌分類篩選">
+                <button type="button" class="seg-btn is-active" data-lb-brand-cat="all">全部品牌系</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="hyper-boutique">獨立超跑廠</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="euro-icons">歐系豪華性能</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="euro-specialty">歐陸運動與拉力</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="jp-kr-perf">日韓性能品牌</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="us-au-muscle">美澳肌肉性能</button>
+                <button type="button" class="seg-btn" data-lb-brand-cat="cn-new-energy">中國新世代</button>
+              </div>
+              <label class="sr-only" for="lb-brand-select">排行榜依品牌篩選</label>
+              <select id="lb-brand-select" class="select-control brand-select-control lb-brand-select">
+                <option value="all">全部品牌</option>
+              </select>
+            </div>
+            <div class="lb-status-row">
+              <span id="lb-status" class="lb-status-text tabular-nums" aria-live="polite">目前顯示 108 / 108 輛代表車款</span>
+              <button type="button" id="lb-reset-filters" class="lb-reset-btn" hidden>清除篩選</button>
+            </div>
           </div>
 
           <div class="table-scroll">
             <table class="leaderboard-table" id="leaderboard-table">
               <thead>
                 <tr>
-                  <th>排名</th>
+                  <th class="sticky-col sticky-rank">排名</th>
+                  <th class="sticky-col sticky-car">代表車款</th>
                   <th>國家 / 研發地</th>
-                  <th>代表車款</th>
                   <th>動力架構</th>
                   <th class="num-col">
                     <button type="button" class="sort-th" data-sort-key="horsepower">最大馬力 (PS)</button>
@@ -293,10 +1013,19 @@
                     <button type="button" class="sort-th" data-sort-key="accelZeroToHundred">0–100 (秒)</button>
                   </th>
                   <th class="num-col">
+                    <button type="button" class="sort-th" data-sort-key="quarterMileSec">0–400m (秒)</button>
+                  </th>
+                  <th class="num-col">
                     <button type="button" class="sort-th" data-sort-key="topSpeed">極速 (km/h)</button>
                   </th>
                   <th class="num-col">
                     <button type="button" class="sort-th" data-sort-key="powerToWeight">推重比 (PS/t)</button>
+                  </th>
+                  <th class="num-col">
+                    <button type="button" class="sort-th" data-sort-key="priceUsdK">參考售價 (萬USD)</button>
+                  </th>
+                  <th class="num-col">
+                    <button type="button" class="sort-th" data-sort-key="nurburgringSeconds">紐柏林單圈 (分:秒)</button>
                   </th>
                 </tr>
               </thead>
@@ -317,10 +1046,15 @@
         </div>
         <div class="footer-links">
           <a href="#overview" data-route-jump="overview">性能總覽</a>
+          <a href="#origin-map" data-route-jump="origin-map">產地地圖</a>
           <a href="#garage" data-route-jump="garage">國家車庫</a>
           <a href="#favorites" data-route-jump="favorites">收藏清單</a>
           <a href="#compare" data-route-jump="compare">對決儀表</a>
+          <a href="#insights" data-route-jump="insights">統計洞察</a>
+          <a href="#brands" data-route-jump="brands">品牌總覽</a>
+          <a href="#quiz" data-route-jump="quiz">問答挑戰</a>
           <a href="#leaderboard" data-route-jump="leaderboard">數據排行</a>
+          <button type="button" id="shortcuts-btn" class="footer-shortcut-btn">快捷鍵 (?)</button>
         </div>
       </div>
     </footer>
@@ -333,8 +1067,106 @@
       </div>
     </div>
 
+    <!-- 全球鍵盤快捷鍵說明彈窗 -->
+    <div id="shortcuts-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+      <div class="modal-dialog shortcuts-dialog">
+        <button type="button" id="shortcuts-close-btn" class="modal-close" aria-label="關閉快捷鍵說明">關閉</button>
+        <h3 id="shortcuts-title" class="shortcuts-title">鍵盤快捷鍵</h3>
+        <p class="shortcuts-sub">在未聚焦輸入框時，可直接按下對應按鍵快速操作圖鑑。</p>
+        <dl class="shortcuts-list">
+          <div class="shortcut-row">
+            <dt><kbd>/</kbd> 或 <kbd>Ctrl+K</kbd></dt>
+            <dd>開啟全站快速搜尋（一次搜尋車款、國家與品牌）</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>T</kbd></dt>
+            <dd>即時切換深色 / 淺色主題</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>?</kbd></dt>
+            <dd>開啟或關閉此快捷鍵說明</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>←</kbd> / <kbd>→</kbd></dt>
+            <dd>規格抽屜開啟時切換上下一輛（手機支援左右滑動）</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>F</kbd></dt>
+            <dd>規格抽屜開啟時，快速加入或移除我的收藏清單</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>C</kbd></dt>
+            <dd>規格抽屜開啟時，快速加入或移除對決席位（最多 4 輛）</dd>
+          </div>
+          <div class="shortcut-row">
+            <dt><kbd>Esc</kbd></dt>
+            <dd>關閉規格抽屜、漢堡選單或彈出面板</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+
+    <!-- 品牌專頁視窗 -->
+    <div id="brand-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="brand-modal-title" hidden>
+      <div class="modal-dialog brand-modal-dialog">
+        <button type="button" id="brand-modal-close-btn" class="modal-close" aria-label="關閉品牌專頁">關閉</button>
+        <div id="brand-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- 全站快速搜尋指令面板 -->
+    <div id="quick-search-modal" class="modal-backdrop qs-backdrop" role="dialog" aria-modal="true" aria-labelledby="qs-title" hidden>
+      <div class="modal-dialog qs-dialog">
+        <div class="qs-head">
+          <svg class="qs-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+          </svg>
+          <label id="qs-title" class="sr-only" for="quick-search-input">全站快速搜尋車款、國家與品牌</label>
+          <input
+            id="quick-search-input"
+            type="search"
+            class="qs-input"
+            placeholder="輸入車款、品牌、國家或引擎（例如 Porsche、義大利、V12）..."
+            autocomplete="off"
+          />
+          <button type="button" id="quick-search-close-btn" class="qs-esc-btn" aria-label="關閉搜尋面板">ESC</button>
+        </div>
+        <div id="quick-search-results" class="qs-results" role="listbox" aria-label="搜尋結果"></div>
+        <div class="qs-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> 移動</span>
+          <span><kbd>Enter</kbd> 開啟</span>
+          <span><kbd>Esc</kbd> 關閉</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 返回頂部浮動按鈕（含圓形捲動進度環） -->
+    <button
+      type="button"
+      id="back-to-top-btn"
+      class="back-to-top-btn"
+      aria-label="返回頁面頂部"
+      title="返回頂部"
+      hidden
+    >
+      <svg class="btt-ring-svg" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+        <circle class="btt-ring-track" cx="24" cy="24" r="21" fill="none" stroke-width="2.5"></circle>
+        <circle id="btt-ring-progress" class="btt-ring-progress" cx="24" cy="24" r="21" fill="none" stroke-width="2.5" stroke-linecap="round"></circle>
+      </svg>
+      <svg class="btt-arrow-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="18 15 12 9 6 15"></polyline>
+      </svg>
+      <span id="btt-percent" class="btt-percent tabular-nums">0%</span>
+    </button>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite" hidden></div>
+
+    <script defer src="js/units.js"></script>
     <script defer src="js/data.js"></script>
+    <script defer src="js/world-geo.js"></script>
     <script defer src="js/charts.js"></script>
+    <script defer src="js/export.js"></script>
     <script defer src="js/app.js"></script>
   </body>
 </html>
