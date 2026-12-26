@@ -5,9 +5,10 @@
   var STORAGE_KEY = 'global_car_units_v1';
 
   var DEFAULT_UNITS = {
-    power: 'ps',   // 'ps' | 'hp' | 'kw'
-    speed: 'kmh',  // 'kmh' | 'mph'
-    weight: 'kg'   // 'kg' | 'lb'
+    power: 'ps',      // 'ps' | 'hp' | 'kw'
+    speed: 'kmh',     // 'kmh' | 'mph'
+    weight: 'kg',     // 'kg' | 'lb'
+    currency: 'usd'   // 'usd' | 'twd' | 'eur' | 'jpy'
   };
 
   var POWER_META = {
@@ -26,6 +27,13 @@
     lb: { label: 'lb', factor: 2.2046226, torqueLabel: 'lb-ft', torqueFactor: 0.7375621, pwrUnitSuffix: '/klb' }
   };
 
+  var CURRENCY_META = {
+    usd: { code: 'USD', label: 'USD', symbol: '$', rate: 1, unitSuffix: ' USD' },
+    twd: { code: 'TWD', label: 'TWD', symbol: 'NT$', rate: 32.0, unitSuffix: '' },
+    eur: { code: 'EUR', label: 'EUR', symbol: '€', rate: 0.92, unitSuffix: '' },
+    jpy: { code: 'JPY', label: 'JPY', symbol: '¥', rate: 152.0, unitSuffix: '' }
+  };
+
   var currentUnits = loadUnits();
 
   function loadUnits() {
@@ -37,7 +45,8 @@
           return {
             power: POWER_META[parsed.power] ? parsed.power : DEFAULT_UNITS.power,
             speed: SPEED_META[parsed.speed] ? parsed.speed : DEFAULT_UNITS.speed,
-            weight: WEIGHT_META[parsed.weight] ? parsed.weight : DEFAULT_UNITS.weight
+            weight: WEIGHT_META[parsed.weight] ? parsed.weight : DEFAULT_UNITS.weight,
+            currency: CURRENCY_META[parsed.currency] ? parsed.currency : DEFAULT_UNITS.currency
           };
         }
       }
@@ -47,7 +56,8 @@
     return {
       power: DEFAULT_UNITS.power,
       speed: DEFAULT_UNITS.speed,
-      weight: DEFAULT_UNITS.weight
+      weight: DEFAULT_UNITS.weight,
+      currency: DEFAULT_UNITS.currency
     };
   }
 
@@ -63,7 +73,8 @@
     return {
       power: currentUnits.power,
       speed: currentUnits.speed,
-      weight: currentUnits.weight
+      weight: currentUnits.weight,
+      currency: currentUnits.currency
     };
   }
 
@@ -74,6 +85,8 @@
       currentUnits.speed = value;
     } else if (kind === 'weight' && WEIGHT_META[value]) {
       currentUnits.weight = value;
+    } else if (kind === 'currency' && CURRENCY_META[value]) {
+      currentUnits.currency = value;
     }
     saveUnits();
     return getUnits();
@@ -81,9 +94,9 @@
 
   function applyPreset(presetName) {
     if (presetName === 'imperial') {
-      currentUnits = { power: 'hp', speed: 'mph', weight: 'lb' };
+      currentUnits = { power: 'hp', speed: 'mph', weight: 'lb', currency: currentUnits.currency };
     } else {
-      currentUnits = { power: 'ps', speed: 'kmh', weight: 'kg' };
+      currentUnits = { power: 'ps', speed: 'kmh', weight: 'kg', currency: currentUnits.currency };
     }
     saveUnits();
     return getUnits();
@@ -117,8 +130,17 @@
     return currentUnits.speed === 'mph' ? '0–124 mph' : '0–200 km/h';
   }
 
+  function getCurrencyUnitLabel() {
+    return CURRENCY_META[currentUnits.currency].code;
+  }
+
+  function getCurrencyUnitHeaderLabel() {
+    var code = CURRENCY_META[currentUnits.currency].code;
+    return code === 'USD' ? '萬USD' : code;
+  }
+
   function getSummaryBadgeText() {
-    return getPowerUnitLabel() + ' · ' + getSpeedUnitLabel() + ' · ' + getWeightUnitLabel();
+    return getPowerUnitLabel() + ' · ' + getSpeedUnitLabel() + ' · ' + getWeightUnitLabel() + ' · ' + getCurrencyUnitLabel();
   }
 
   function convertPower(ps) {
@@ -184,15 +206,63 @@
     return Number(seconds || 0).toFixed(2).replace(/0$/, '') + ' 秒';
   }
 
+  function formatPrice(priceUsdK, opts) {
+    if (typeof priceUsdK !== 'number' || !isFinite(priceUsdK)) return '—';
+    var meta = CURRENCY_META[currentUnits.currency] || CURRENCY_META.usd;
+    var includeCode = !(opts && opts.compact);
+    // priceUsdK 單位為千美元（k USD）；換算成「萬」為 (priceUsdK * rate) / 10
+    var wanVal = (priceUsdK * meta.rate) / 10;
+    if (meta.code === 'TWD' || meta.code === 'JPY') {
+      if (wanVal >= 10000) {
+        return meta.symbol + (wanVal / 10000).toFixed(wanVal >= 100000 ? 1 : 2) + ' 億' + (includeCode ? ' ' + meta.code : '');
+      }
+      if (wanVal >= 1000) {
+        return meta.symbol + Math.round(wanVal).toLocaleString('zh-TW') + ' 萬' + (includeCode ? ' ' + meta.code : '');
+      }
+      return meta.symbol + Math.round(wanVal).toLocaleString('zh-TW') + ' 萬' + (includeCode ? ' ' + meta.code : '');
+    }
+    var decimals = wanVal >= 100 ? 0 : 1;
+    var suffix = includeCode && meta.code === 'USD' ? ' USD' : (includeCode && meta.code === 'EUR' ? ' EUR' : '');
+    return meta.symbol + wanVal.toFixed(decimals) + ' 萬' + suffix;
+  }
+
+  function formatPriceCompact(priceUsdK) {
+    return formatPrice(priceUsdK, { compact: true });
+  }
+
+  function formatPriceRange(minUsdK, maxUsdK) {
+    if (typeof minUsdK !== 'number' || !isFinite(minUsdK)) return '—';
+    if (typeof maxUsdK !== 'number' || !isFinite(maxUsdK) || minUsdK === maxUsdK) {
+      return formatPrice(minUsdK);
+    }
+    return formatPriceCompact(minUsdK) + '–' + formatPrice(maxUsdK);
+  }
+
+  function getBudgetLabel(budgetKey) {
+    if (budgetKey === 'all') return '不限預算';
+    if (budgetKey === 'entry') return '親民 <' + formatPriceCompact(150);
+    if (budgetKey === 'mid') return '主力 ' + formatPriceCompact(150) + '–' + formatPriceCompact(600);
+    if (budgetKey === 'hyper') return '頂級 ' + formatPriceCompact(600) + '+';
+    return '不限預算';
+  }
+
+  function reloadUnits() {
+    currentUnits = loadUnits();
+    return getUnits();
+  }
+
   globalScope.CarUnits = {
     getUnits: getUnits,
     setUnit: setUnit,
     applyPreset: applyPreset,
+    reloadUnits: reloadUnits,
     getPowerUnitLabel: getPowerUnitLabel,
     getSpeedUnitLabel: getSpeedUnitLabel,
     getWeightUnitLabel: getWeightUnitLabel,
     getTorqueUnitLabel: getTorqueUnitLabel,
     getPowerToWeightUnitLabel: getPowerToWeightUnitLabel,
+    getCurrencyUnitLabel: getCurrencyUnitLabel,
+    getCurrencyUnitHeaderLabel: getCurrencyUnitHeaderLabel,
     getZeroToHundredLabel: getZeroToHundredLabel,
     getZeroToTwoHundredLabel: getZeroToTwoHundredLabel,
     getSummaryBadgeText: getSummaryBadgeText,
@@ -209,6 +279,10 @@
     formatWeight: formatWeight,
     formatTorque: formatTorque,
     formatPowerToWeight: formatPowerToWeight,
-    formatAccel: formatAccel
+    formatAccel: formatAccel,
+    formatPrice: formatPrice,
+    formatPriceCompact: formatPriceCompact,
+    formatPriceRange: formatPriceRange,
+    getBudgetLabel: getBudgetLabel
   };
 })(window);

@@ -88,16 +88,145 @@
     };
   }
 
-  function renderRadarChart(container, legendContainer, cars) {
-    if (!container || !legendContainer) return;
+  function prefersReducedMotion() {
+    return (
+      typeof globalScope.matchMedia === 'function' &&
+      globalScope.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
 
-    container.innerHTML = '';
-    legendContainer.innerHTML = '';
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - t, 3);
+  }
 
-    if (!cars || cars.length === 0) {
-      container.innerHTML = '<p class="panel-note">請至少選擇一輛車以顯示雷達圖。</p>';
-      return;
+  function easeOutQuint(t) {
+    return 1 - Math.pow(1 - t, 5);
+  }
+
+  function calcRadarRatio(score) {
+    var numeric = typeof score === 'number' && isFinite(score) ? score : 0;
+    return Math.max(0.08, Math.min(1, numeric / 100));
+  }
+
+  function buildPolygonPointsString(ratios, cx, cy, maxRadius, startAngle, axisCount) {
+    var pts = [];
+    for (var i = 0; i < axisCount; i++) {
+      var angle = startAngle + (i * 2 * Math.PI) / axisCount;
+      var pt = polarToCartesian(cx, cy, maxRadius * ratios[i], angle);
+      pts.push(pt.x.toFixed(1) + ',' + pt.y.toFixed(1));
     }
+    return pts.join(' ');
+  }
+
+  function getRadarMetricInfo(car, axisKey, u) {
+    var radarScore = car && car.radar && typeof car.radar[axisKey] === 'number'
+      ? Math.round(car.radar[axisKey])
+      : 0;
+
+    switch (axisKey) {
+      case 'power':
+        return {
+          rawValue: typeof car.horsepower === 'number' ? car.horsepower : NaN,
+          higherIsBetter: true,
+          formattedValue: typeof car.horsepower === 'number' ? u.formatPower(car.horsepower) : radarScore + ' / 100',
+          subtitle: typeof car.torque === 'number' ? '峰值扭力 ' + u.formatTorque(car.torque) : '綜合馬力評分 ' + radarScore + ' / 100'
+        };
+      case 'accel':
+        return {
+          rawValue: typeof car.accelZeroToHundred === 'number' ? car.accelZeroToHundred : NaN,
+          higherIsBetter: false,
+          formattedValue: typeof car.accelZeroToHundred === 'number' ? u.formatAccel(car.accelZeroToHundred) : radarScore + ' / 100',
+          subtitle: u.getZeroToHundredLabel() + ' 加速成績'
+        };
+      case 'topSpeed':
+        return {
+          rawValue: typeof car.topSpeed === 'number' ? car.topSpeed : NaN,
+          higherIsBetter: true,
+          formattedValue: typeof car.topSpeed === 'number' ? u.formatSpeed(car.topSpeed) : radarScore + ' / 100',
+          subtitle: '極速能力基準'
+        };
+      case 'powerToWeight':
+        return {
+          rawValue: typeof car.powerToWeight === 'number' ? car.powerToWeight : NaN,
+          higherIsBetter: true,
+          formattedValue: typeof car.powerToWeight === 'number' ? u.formatPowerToWeight(car.powerToWeight) : radarScore + ' / 100',
+          subtitle: typeof car.curbWeight === 'number' ? '車重 ' + u.formatWeight(car.curbWeight) : '推重比基準'
+        };
+      case 'handling':
+        return {
+          rawValue: radarScore,
+          higherIsBetter: true,
+          formattedValue: radarScore + ' / 100',
+          subtitle: car.nurburgring && typeof car.nurburgring.lapSeconds === 'number'
+            ? '紐柏林北環 ' + car.nurburgring.lapDisplay
+            : '底盤與操控綜合評級'
+        };
+      case 'aero':
+        var hasDownforce = typeof car.downforceKg === 'number' && car.downforceKg > 0;
+        var hasCd = car.aero && typeof car.aero.dragCd === 'number';
+        return {
+          rawValue: radarScore,
+          higherIsBetter: true,
+          formattedValue: hasDownforce ? '下壓力 ' + u.formatWeight(car.downforceKg) : radarScore + ' / 100',
+          subtitle: hasCd ? '風阻係數 Cd ' + car.aero.dragCd : '空力效率綜合評級'
+        };
+      default:
+        return {
+          rawValue: radarScore,
+          higherIsBetter: true,
+          formattedValue: radarScore + ' / 100',
+          subtitle: ''
+        };
+    }
+  }
+
+  function computeAxisRanking(car, axisKey, pool, u) {
+    var metric = getRadarMetricInfo(car, axisKey, u);
+    var values = [];
+    for (var i = 0; i < pool.length; i++) {
+      var candidate = pool[i];
+      if (!candidate) continue;
+      var m = getRadarMetricInfo(candidate, axisKey, u);
+      if (typeof m.rawValue === 'number' && isFinite(m.rawValue)) {
+        values.push(m.rawValue);
+      }
+    }
+
+    var total = values.length;
+    if (!total || typeof metric.rawValue !== 'number' || !isFinite(metric.rawValue)) {
+      return {
+        metric: metric,
+        rank: null,
+        total: total,
+        topPercent: null,
+        percentile: null
+      };
+    }
+
+    var betterCount = 0;
+    for (var j = 0; j < total; j++) {
+      if (metric.higherIsBetter) {
+        if (values[j] > metric.rawValue) betterCount++;
+      } else {
+        if (values[j] < metric.rawValue) betterCount++;
+      }
+    }
+
+    var rank = betterCount + 1;
+    var topPercent = Math.max(1, Math.min(100, Math.round((rank / total) * 100)));
+    var percentile = Math.max(0, Math.min(100, Math.round(((total - betterCount) / total) * 100)));
+
+    return {
+      metric: metric,
+      rank: rank,
+      total: total,
+      topPercent: topPercent,
+      percentile: percentile
+    };
+  }
+
+  function renderRadarChart(container, legendContainer, cars, allCars) {
+    if (!container || !legendContainer) return;
 
     var size = 400;
     var cx = size / 2;
@@ -106,130 +235,814 @@
     var levels = 4;
     var axisCount = AXES.length;
     var startAngle = -Math.PI / 2;
+    var P = getThemePalette();
+    var themeKey = P.isLight ? 'light' : 'dark';
+    var reduced = prefersReducedMotion();
 
-    var svg = createSvgElement('svg', {
-      viewBox: '0 0 ' + size + ' ' + size,
-      width: '100%',
-      height: '360',
-      role: 'img',
-      'aria-label': '六維汽車性能雷達比較圖'
+    var prevState = container.__radarState || null;
+    if (prevState && prevState.rafId) {
+      globalScope.cancelAnimationFrame(prevState.rafId);
+      prevState.rafId = 0;
+    }
+
+    if (!cars || cars.length === 0) {
+      if (prevState) {
+        container.__radarState = null;
+      }
+      container.innerHTML = '<p class="panel-note">請至少選擇一輛車以顯示雷達圖。</p>';
+      legendContainer.innerHTML = '';
+      return;
+    }
+
+    var u = getUnits();
+    var referencePool = (function () {
+      var base = Array.isArray(allCars) && allCars.length > 0
+        ? allCars
+        : (Array.isArray(globalScope.CAR_DATABASE) && globalScope.CAR_DATABASE.length > 0
+            ? globalScope.CAR_DATABASE
+            : cars);
+      var seen = {};
+      var merged = [];
+      base.concat(cars).forEach(function (c) {
+        if (!c) return;
+        var key = c.id || c.brand + '-' + c.model;
+        if (!seen[key]) {
+          seen[key] = true;
+          merged.push(c);
+        }
+      });
+      return merged;
+    })();
+
+    var targetSeries = cars.map(function (car, idx) {
+      var color = SLOT_COLORS[idx % SLOT_COLORS.length];
+      var scores = AXES.map(function (axis) {
+        return car.radar && typeof car.radar[axis.key] === 'number'
+          ? car.radar[axis.key]
+          : 0;
+      });
+      var ratios = scores.map(calcRadarRatio);
+      var metrics = AXES.map(function (axis) {
+        return computeAxisRanking(car, axis.key, referencePool, u);
+      });
+      return {
+        id: car.id || car.brand + '-' + car.model + '-' + idx,
+        country: car.country || '',
+        brand: car.brand || '',
+        model: car.model || '',
+        color: color,
+        scores: scores,
+        ratios: ratios,
+        metrics: metrics
+      };
     });
 
-    var P = getThemePalette();
-    // 同心六角網格
-    for (var lvl = 1; lvl <= levels; lvl++) {
-      var r = (maxRadius / levels) * lvl;
-      var ringPoints = [];
-      for (var i = 0; i < axisCount; i++) {
-        var angle = startAngle + (i * 2 * Math.PI) / axisCount;
-        var pt = polarToCartesian(cx, cy, r, angle);
-        ringPoints.push(pt.x.toFixed(1) + ',' + pt.y.toFixed(1));
-      }
-      svg.appendChild(
-        createSvgElement('polygon', {
+    var baseFillOpacity = P.isLight ? 0.2 : 0.16;
+    var highlightFillOpacity = P.isLight ? 0.34 : 0.28;
+
+    // 決定前一個狀態的插值起點（支援快速連切不跳閃）
+    var prevSnapshots = [];
+    var prevIds = [];
+    var canReuseSvg = Boolean(prevState && prevState.svg && container.contains(prevState.svg));
+
+    if (canReuseSvg && Array.isArray(prevState.currentSeries)) {
+      prevSnapshots = prevState.currentSeries.map(function (s) {
+        return {
+          id: s.id,
+          color: s.color,
+          ratios: s.ratios.slice(),
+          scores: s.scores.slice(),
+          opacity: typeof s.opacity === 'number' ? s.opacity : 1
+        };
+      });
+      prevIds = prevSnapshots.map(function (s) { return s.id; });
+    }
+
+    var sameOrderAndValues =
+      prevSnapshots.length === targetSeries.length &&
+      targetSeries.every(function (t, idx) {
+        var ps = prevSnapshots[idx];
+        if (!ps || ps.id !== t.id) return false;
+        return t.ratios.every(function (r, aIdx) {
+          return Math.abs(r - ps.ratios[aIdx]) < 0.001;
+        });
+      });
+
+    var onlySliderChanged =
+      prevSnapshots.length === targetSeries.length &&
+      prevSnapshots.length > 0 &&
+      targetSeries.every(function (t, idx) {
+        return prevIds[idx] === t.id;
+      });
+
+    var stateObj = prevState && canReuseSvg ? prevState : {
+      svg: null,
+      gridGroup: null,
+      ringPolygons: [],
+      axisLines: [],
+      axisLabels: [],
+      dataGroup: null,
+      exitGroup: null,
+      seriesEls: [],
+      tooltip: null,
+      activeLegendIdx: null,
+      pinnedLegendIdx: null,
+      hoveredAxisIdx: null,
+      currentSeries: [],
+      rafId: 0
+    };
+
+    // 若原本為空白或尚未建立 SVG，則建立可重複 morph 的骨架
+    if (!canReuseSvg) {
+      container.innerHTML = '';
+
+      var svg = createSvgElement('svg', {
+        viewBox: '0 0 ' + size + ' ' + size,
+        width: '100%',
+        height: '360',
+        class: 'radar-svg',
+        role: 'img',
+        'aria-label': '六維汽車性能雷達比較圖'
+      });
+
+      var gridGroup = createSvgElement('g', { class: 'radar-grid-group' });
+      var ringPolygons = [];
+      for (var lvl = 1; lvl <= levels; lvl++) {
+        var r = (maxRadius / levels) * lvl;
+        var ringPoints = [];
+        for (var i = 0; i < axisCount; i++) {
+          var ringAngle = startAngle + (i * 2 * Math.PI) / axisCount;
+          var ringPt = polarToCartesian(cx, cy, r, ringAngle);
+          ringPoints.push(ringPt.x.toFixed(1) + ',' + ringPt.y.toFixed(1));
+        }
+        var ringPoly = createSvgElement('polygon', {
           points: ringPoints.join(' '),
           fill: lvl % 2 === 0 ? P.radarBand : 'none',
           stroke: P.gridLine,
           'stroke-width': '1'
-        })
-      );
-    }
+        });
+        gridGroup.appendChild(ringPoly);
+        ringPolygons.push(ringPoly);
+      }
 
-    // 軸線與標籤
-    AXES.forEach(function (axis, idx) {
-      var angle = startAngle + (idx * 2 * Math.PI) / axisCount;
-      var endPt = polarToCartesian(cx, cy, maxRadius, angle);
-      var labelPt = polarToCartesian(cx, cy, maxRadius + 28, angle);
+      var axisLines = [];
+      var axisLabels = [];
+      AXES.forEach(function (axis, idx) {
+        var angle = startAngle + (idx * 2 * Math.PI) / axisCount;
+        var endPt = polarToCartesian(cx, cy, maxRadius, angle);
+        var labelPt = polarToCartesian(cx, cy, maxRadius + 28, angle);
 
-      svg.appendChild(
-        createSvgElement('line', {
+        var lineEl = createSvgElement('line', {
           x1: cx,
           y1: cy,
           x2: endPt.x.toFixed(1),
           y2: endPt.y.toFixed(1),
           stroke: P.axisLine,
-          'stroke-width': '1'
-        })
-      );
+          'stroke-width': '1',
+          class: 'radar-axis-line'
+        });
+        gridGroup.appendChild(lineEl);
+        axisLines.push(lineEl);
 
-      var anchor = 'middle';
-      if (labelPt.x < cx - 18) anchor = 'end';
-      else if (labelPt.x > cx + 18) anchor = 'start';
+        var anchor = 'middle';
+        if (labelPt.x < cx - 18) anchor = 'end';
+        else if (labelPt.x > cx + 18) anchor = 'start';
 
-      var textEl = createSvgElement('text', {
-        x: labelPt.x.toFixed(1),
-        y: (labelPt.y + 4).toFixed(1),
-        fill: P.textSecondary,
-        'font-size': '12',
-        'font-weight': '500',
-        'text-anchor': anchor
+        var textEl = createSvgElement('text', {
+          x: labelPt.x.toFixed(1),
+          y: (labelPt.y + 4).toFixed(1),
+          fill: P.textSecondary,
+          'font-size': '12',
+          'font-weight': '500',
+          'text-anchor': anchor,
+          class: 'radar-axis-label'
+        });
+        textEl.textContent = axis.label;
+        textEl.addEventListener('pointerenter', function () {
+          if (stateObj.setHoveredAxis) stateObj.setHoveredAxis(idx);
+        });
+        textEl.addEventListener('pointerleave', function () {
+          if (stateObj.setHoveredAxis) stateObj.setHoveredAxis(null);
+        });
+        gridGroup.appendChild(textEl);
+        axisLabels.push(textEl);
       });
-      textEl.textContent = axis.label;
-      svg.appendChild(textEl);
+
+      var exitGroup = createSvgElement('g', { class: 'radar-exit-group' });
+      var dataGroup = createSvgElement('g', { class: 'radar-data-group' });
+      svg.appendChild(gridGroup);
+      svg.appendChild(exitGroup);
+      svg.appendChild(dataGroup);
+
+      var tooltip = document.createElement('div');
+      tooltip.className = 'radar-tooltip';
+      tooltip.hidden = true;
+      tooltip.setAttribute('aria-live', 'polite');
+
+      container.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && stateObj.setHoveredPoint) {
+          stateObj.setHoveredPoint(null, null);
+        }
+      });
+
+      container.appendChild(svg);
+      container.appendChild(tooltip);
+
+      stateObj.svg = svg;
+      stateObj.gridGroup = gridGroup;
+      stateObj.ringPolygons = ringPolygons;
+      stateObj.axisLines = axisLines;
+      stateObj.axisLabels = axisLabels;
+      stateObj.exitGroup = exitGroup;
+      stateObj.dataGroup = dataGroup;
+      stateObj.tooltip = tooltip;
+      stateObj.seriesEls = [];
+    } else {
+      // 主題切換時原地更新格線與標籤色票
+      stateObj.ringPolygons.forEach(function (poly, idx) {
+        poly.setAttribute('fill', (idx + 1) % 2 === 0 ? P.radarBand : 'none');
+        poly.setAttribute('stroke', P.gridLine);
+      });
+      stateObj.axisLines.forEach(function (lineEl) {
+        lineEl.setAttribute('stroke', P.axisLine);
+      });
+      stateObj.axisLabels.forEach(function (labelEl) {
+        labelEl.setAttribute('fill', P.textSecondary);
+      });
+    }
+
+    // 重置超出範圍的圖例釘選索引，或當車款變更時解除釘選
+    if (
+      stateObj.pinnedLegendIdx !== null &&
+      (stateObj.pinnedLegendIdx >= targetSeries.length ||
+        (prevSnapshots[stateObj.pinnedLegendIdx] &&
+          prevSnapshots[stateObj.pinnedLegendIdx].id !== targetSeries[stateObj.pinnedLegendIdx].id))
+    ) {
+      stateObj.pinnedLegendIdx = null;
+    }
+    stateObj.activeLegendIdx = null;
+    stateObj.hoveredAxisIdx = null;
+    stateObj.themeKey = themeKey;
+    stateObj.palette = P;
+    stateObj.targetSeries = targetSeries;
+    stateObj.baseFillOpacity = baseFillOpacity;
+    stateObj.highlightFillOpacity = highlightFillOpacity;
+
+    // 準備退場動畫（當比較車款數量減少時優雅收縮淡出）
+    stateObj.exitGroup.innerHTML = '';
+    var exitingItems = [];
+    if (!reduced && prevSnapshots.length > targetSeries.length) {
+      for (var exIdx = targetSeries.length; exIdx < prevSnapshots.length; exIdx++) {
+        var exSnap = prevSnapshots[exIdx];
+        var exPoly = createSvgElement('polygon', {
+          points: buildPolygonPointsString(exSnap.ratios, cx, cy, maxRadius, startAngle, axisCount),
+          fill: exSnap.color,
+          'fill-opacity': String(baseFillOpacity),
+          stroke: exSnap.color,
+          'stroke-width': '2',
+          'stroke-linejoin': 'round'
+        });
+        var exG = createSvgElement('g', { class: 'radar-exit-series' });
+        exG.appendChild(exPoly);
+        stateObj.exitGroup.appendChild(exG);
+        exitingItems.push({
+          group: exG,
+          poly: exPoly,
+          startRatios: exSnap.ratios.slice(),
+          startOpacity: exSnap.opacity
+        });
+      }
+    }
+
+    // 計算每個目標車款的起點與終點
+    var animPlan = targetSeries.map(function (target, idx) {
+      var snap = prevSnapshots[idx];
+      var isNewSlot = !snap;
+      var startRatios = snap
+        ? snap.ratios.slice()
+        : AXES.map(function () { return 0.08; });
+      var startScores = snap
+        ? snap.scores.slice()
+        : AXES.map(function () { return 0; });
+      var startOpacity = isNewSlot ? 0 : (typeof snap.opacity === 'number' ? snap.opacity : 1);
+      var delayMs = reduced || sameOrderAndValues || onlySliderChanged ? 0 : idx * 50;
+      return {
+        target: target,
+        startRatios: startRatios,
+        startScores: startScores,
+        startOpacity: startOpacity,
+        delayMs: delayMs
+      };
     });
 
-    // 各車款多邊形數據面
-    cars.forEach(function (car, carIdx) {
-      var color = SLOT_COLORS[carIdx % SLOT_COLORS.length];
-      var polyPoints = [];
+    // 建立或複用每個車款的 SVG 群組
+    var newSeriesEls = [];
+    stateObj.dataGroup.innerHTML = '';
 
-      AXES.forEach(function (axis, axisIdx) {
-        var score = car.radar[axis.key] || 0;
-        var ratio = Math.max(0.08, Math.min(1, score / 100));
-        var angle = startAngle + (axisIdx * 2 * Math.PI) / axisCount;
-        var pt = polarToCartesian(cx, cy, maxRadius * ratio, angle);
-        polyPoints.push(pt);
+    var legendButtons = [];
+    legendContainer.innerHTML = '';
+
+    function applySpotlightState() {
+      var activeIdx = stateObj.activeLegendIdx !== null
+        ? stateObj.activeLegendIdx
+        : stateObj.pinnedLegendIdx;
+
+      newSeriesEls.forEach(function (entry, idx) {
+        var isSpot = activeIdx === idx;
+        var isDim = activeIdx !== null && activeIdx !== idx;
+        entry.group.classList.toggle('is-spotlight', isSpot);
+        entry.group.classList.toggle('is-dimmed', isDim);
+        entry.poly.setAttribute(
+          'fill-opacity',
+          isSpot ? String(highlightFillOpacity) : (isDim ? '0.05' : String(baseFillOpacity))
+        );
+        entry.poly.setAttribute('stroke-width', isSpot ? '3.1' : (isDim ? '1.6' : '2.2'));
+        entry.poly.style.filter = isSpot
+          ? 'drop-shadow(0 0 9px ' + targetSeries[idx].color + '66)'
+          : 'none';
       });
 
-      var pointString = polyPoints
-        .map(function (p) {
-          return p.x.toFixed(1) + ',' + p.y.toFixed(1);
-        })
-        .join(' ');
+      legendButtons.forEach(function (btn, idx) {
+        var isSpot = activeIdx === idx;
+        var isDim = activeIdx !== null && activeIdx !== idx;
+        var isPinned = stateObj.pinnedLegendIdx === idx;
+        btn.classList.toggle('is-active', isSpot);
+        btn.classList.toggle('is-dimmed', isDim);
+        btn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      });
 
-      svg.appendChild(
-        createSvgElement('polygon', {
-          points: pointString,
-          fill: color,
-          'fill-opacity': P.isLight ? '0.2' : '0.16',
-          stroke: color,
-          'stroke-width': '2.2',
-          'stroke-linejoin': 'round'
-        })
-      );
+      // 將聚焦車款置於 SVG 最上層，確保邊界清晰不被遮擋
+      if (activeIdx !== null && newSeriesEls[activeIdx]) {
+        stateObj.dataGroup.appendChild(newSeriesEls[activeIdx].group);
+      } else {
+        newSeriesEls.forEach(function (entry) {
+          stateObj.dataGroup.appendChild(entry.group);
+        });
+      }
+    }
 
-      polyPoints.forEach(function (p, axisIdx) {
+    function positionTooltip(svgX, svgY) {
+      var tt = stateObj.tooltip;
+      if (!tt) return;
+      if (
+        typeof svgX !== 'number' ||
+        typeof svgY !== 'number' ||
+        typeof stateObj.svg.getBoundingClientRect !== 'function' ||
+        typeof container.getBoundingClientRect !== 'function'
+      ) {
+        tt.style.left = '';
+        tt.style.top = '8px';
+        tt.style.right = '8px';
+        return;
+      }
+
+      var svgRect = stateObj.svg.getBoundingClientRect();
+      var containerRect = container.getBoundingClientRect();
+      if (!svgRect.width || !svgRect.height || !containerRect.width || !containerRect.height) {
+        tt.style.left = '';
+        tt.style.top = '8px';
+        tt.style.right = '8px';
+        return;
+      }
+
+      var anchorX = (svgRect.left - containerRect.left) + (svgX / size) * svgRect.width;
+      var anchorY = (svgRect.top - containerRect.top) + (svgY / size) * svgRect.height;
+
+      tt.style.right = 'auto';
+      var ttWidth = tt.offsetWidth || 236;
+      var ttHeight = tt.offsetHeight || 156;
+      var gap = 16;
+
+      var left = anchorX + gap;
+      if (left + ttWidth > containerRect.width - 8) {
+        left = anchorX - ttWidth - gap;
+      }
+      left = Math.max(8, Math.min(left, Math.max(8, containerRect.width - ttWidth - 8)));
+
+      var top = anchorY - ttHeight / 2;
+      top = Math.max(8, Math.min(top, Math.max(8, containerRect.height - ttHeight - 8)));
+
+      tt.style.left = Math.round(left) + 'px';
+      tt.style.top = Math.round(top) + 'px';
+    }
+
+    function updateAxisTooltip(axisIdx, focusedCarIdx) {
+      var tt = stateObj.tooltip;
+      if (!tt) return;
+      if (axisIdx === null || axisIdx < 0 || axisIdx >= AXES.length) {
+        tt.hidden = true;
+        stateObj.axisLabels.forEach(function (lbl, i) {
+          lbl.classList.remove('is-active');
+          lbl.setAttribute('fill', P.textSecondary);
+          lbl.setAttribute('font-weight', '500');
+          if (stateObj.axisLines[i]) {
+            stateObj.axisLines[i].setAttribute('stroke', P.axisLine);
+            stateObj.axisLines[i].setAttribute('stroke-width', '1');
+          }
+        });
+        return;
+      }
+
+      stateObj.axisLabels.forEach(function (lbl, i) {
+        var isOn = i === axisIdx;
+        lbl.classList.toggle('is-active', isOn);
+        lbl.setAttribute('fill', isOn ? P.accentStrong : P.textSecondary);
+        lbl.setAttribute('font-weight', isOn ? '700' : '500');
+        if (stateObj.axisLines[i]) {
+          stateObj.axisLines[i].setAttribute('stroke', isOn ? P.accent : P.axisLine);
+          stateObj.axisLines[i].setAttribute('stroke-width', isOn ? '1.8' : '1');
+        }
+      });
+
+      tt.innerHTML = '';
+
+      var hasFocusCar = typeof focusedCarIdx === 'number' && focusedCarIdx >= 0 && focusedCarIdx < targetSeries.length;
+      if (hasFocusCar) {
+        var focusSeries = targetSeries[focusedCarIdx];
+        var focusInfo = focusSeries.metrics[axisIdx];
+
+        var heroHead = document.createElement('div');
+        heroHead.className = 'radar-tooltip-hero-head';
+
+        var carTag = document.createElement('div');
+        carTag.className = 'radar-tooltip-car';
+        var carSw = document.createElement('span');
+        carSw.className = 'radar-tooltip-swatch';
+        carSw.style.background = focusSeries.color;
+        var carName = document.createElement('span');
+        carName.className = 'radar-tooltip-car-name';
+        carName.textContent = focusSeries.brand + ' ' + focusSeries.model;
+        carTag.appendChild(carSw);
+        carTag.appendChild(carName);
+
+        var axisChip = document.createElement('span');
+        axisChip.className = 'radar-tooltip-axis-chip';
+        axisChip.textContent = AXES[axisIdx].label;
+
+        heroHead.appendChild(carTag);
+        heroHead.appendChild(axisChip);
+        tt.appendChild(heroHead);
+
+        var heroValue = document.createElement('div');
+        heroValue.className = 'radar-tooltip-hero-value tabular-nums';
+        heroValue.textContent = focusInfo.metric.formattedValue;
+        tt.appendChild(heroValue);
+
+        if (focusInfo.metric.subtitle) {
+          var heroSub = document.createElement('div');
+          heroSub.className = 'radar-tooltip-hero-sub';
+          heroSub.textContent = focusInfo.metric.subtitle;
+          tt.appendChild(heroSub);
+        }
+
+        var rankRow = document.createElement('div');
+        rankRow.className = 'radar-tooltip-rank-row';
+
+        var rankText = document.createElement('span');
+        rankText.className = 'radar-tooltip-rank-text tabular-nums';
+        rankText.textContent = focusInfo.rank !== null
+          ? '全圖鑑第 ' + focusInfo.rank + ' / ' + focusInfo.total + ' 名'
+          : '綜合評分 ' + focusSeries.scores[axisIdx] + ' / 100';
+
+        var pctBadge = document.createElement('span');
+        pctBadge.className = 'radar-tooltip-pct-badge tabular-nums';
+        pctBadge.textContent = focusInfo.topPercent !== null
+          ? '前 ' + focusInfo.topPercent + '% (PR ' + focusInfo.percentile + ')'
+          : focusSeries.scores[axisIdx] + ' 分';
+
+        rankRow.appendChild(rankText);
+        rankRow.appendChild(pctBadge);
+        tt.appendChild(rankRow);
+
+        var meter = document.createElement('div');
+        meter.className = 'radar-tooltip-meter';
+        var meterFill = document.createElement('span');
+        meterFill.className = 'radar-tooltip-meter-fill';
+        meterFill.style.background = focusSeries.color;
+        meterFill.style.width = (focusInfo.percentile !== null ? focusInfo.percentile : focusSeries.scores[axisIdx]) + '%';
+        meter.appendChild(meterFill);
+        tt.appendChild(meter);
+      } else {
+        var heading = document.createElement('div');
+        heading.className = 'radar-tooltip-title';
+        heading.textContent = AXES[axisIdx].label + ' · 全圖鑑 ' + referencePool.length + ' 輛基準';
+        tt.appendChild(heading);
+      }
+
+      if (targetSeries.length > (hasFocusCar ? 1 : 0)) {
+        var list = document.createElement('div');
+        list.className = 'radar-tooltip-list' + (hasFocusCar ? ' is-divider' : '');
+
+        var rows = targetSeries
+          .map(function (s, idx) {
+            return { s: s, idx: idx, info: s.metrics[axisIdx], score: s.scores[axisIdx] };
+          })
+          .sort(function (a, b) {
+            if (a.info.rank !== null && b.info.rank !== null && a.info.rank !== b.info.rank) {
+              return a.info.rank - b.info.rank;
+            }
+            return b.score - a.score;
+          });
+
+        rows.forEach(function (row) {
+          var line = document.createElement('div');
+          line.className = 'radar-tooltip-row' + (hasFocusCar && row.idx === focusedCarIdx ? ' is-focused' : '');
+
+          var topLine = document.createElement('div');
+          topLine.className = 'radar-tooltip-row-top';
+
+          var sw = document.createElement('span');
+          sw.className = 'radar-tooltip-swatch';
+          sw.style.background = row.s.color;
+
+          var name = document.createElement('span');
+          name.className = 'radar-tooltip-name';
+          name.textContent = row.s.model;
+
+          var val = document.createElement('strong');
+          val.className = 'radar-tooltip-val tabular-nums';
+          val.textContent = row.info.metric.formattedValue;
+
+          topLine.appendChild(sw);
+          topLine.appendChild(name);
+          topLine.appendChild(val);
+
+          var metaLine = document.createElement('div');
+          metaLine.className = 'radar-tooltip-row-meta tabular-nums';
+          metaLine.textContent = row.info.rank !== null
+            ? '第 ' + row.info.rank + ' / ' + row.info.total + ' 名 · 前 ' + row.info.topPercent + '% (PR ' + row.info.percentile + ')'
+            : '雷達評分 ' + row.score + ' / 100';
+
+          line.appendChild(topLine);
+          line.appendChild(metaLine);
+          list.appendChild(line);
+        });
+
+        tt.appendChild(list);
+      }
+
+      tt.hidden = false;
+
+      if (hasFocusCar) {
+        var curRatio = (stateObj.currentSeries && stateObj.currentSeries[focusedCarIdx])
+          ? stateObj.currentSeries[focusedCarIdx].ratios[axisIdx]
+          : targetSeries[focusedCarIdx].ratios[axisIdx];
+        var anglePt = startAngle + (axisIdx * 2 * Math.PI) / axisCount;
+        var pt = polarToCartesian(cx, cy, maxRadius * curRatio, anglePt);
+        positionTooltip(pt.x, pt.y);
+      } else {
+        var labelAngle = startAngle + (axisIdx * 2 * Math.PI) / axisCount;
+        var lblPt = polarToCartesian(cx, cy, maxRadius + 24, labelAngle);
+        positionTooltip(lblPt.x, lblPt.y);
+      }
+    }
+
+    function setHoveredAxis(axisIdx) {
+      stateObj.hoveredAxisIdx = axisIdx;
+      stateObj.hoveredCarIdx = null;
+      updateAxisTooltip(axisIdx, null);
+    }
+
+    function setHoveredPoint(carIdx, axisIdx) {
+      stateObj.hoveredCarIdx = carIdx;
+      stateObj.hoveredAxisIdx = axisIdx;
+      stateObj.activeLegendIdx = carIdx;
+      applySpotlightState();
+      updateAxisTooltip(axisIdx, carIdx);
+    }
+
+    stateObj.setHoveredAxis = setHoveredAxis;
+    stateObj.setHoveredPoint = setHoveredPoint;
+
+    targetSeries.forEach(function (series, carIdx) {
+      var group = createSvgElement('g', {
+        class: 'radar-series',
+        'data-slot': String(carIdx)
+      });
+
+      var initRatios = animPlan[carIdx].startRatios;
+      var poly = createSvgElement('polygon', {
+        points: buildPolygonPointsString(initRatios, cx, cy, maxRadius, startAngle, axisCount),
+        fill: series.color,
+        'fill-opacity': String(baseFillOpacity),
+        stroke: series.color,
+        'stroke-width': '2.2',
+        'stroke-linejoin': 'round',
+        class: 'radar-polygon'
+      });
+      group.appendChild(poly);
+
+      var dots = [];
+      AXES.forEach(function (axis, axisIdx) {
+        var angle = startAngle + (axisIdx * 2 * Math.PI) / axisCount;
+        var pt = polarToCartesian(cx, cy, maxRadius * initRatios[axisIdx], angle);
+
+        var metricInfo = series.metrics[axisIdx];
+        var dotAria =
+          series.brand + ' ' + series.model + ' ' + axis.label + '：' + metricInfo.metric.formattedValue +
+          (metricInfo.rank !== null ? '，全圖鑑第 ' + metricInfo.rank + ' 名（前 ' + metricInfo.topPercent + '%）' : '');
+
         var dot = createSvgElement('circle', {
-          cx: p.x.toFixed(1),
-          cy: p.y.toFixed(1),
-          r: '4',
-          fill: color,
+          cx: pt.x.toFixed(1),
+          cy: pt.y.toFixed(1),
+          r: '4.5',
+          fill: series.color,
           stroke: P.dotStroke,
-          'stroke-width': '1.5'
+          'stroke-width': '1.5',
+          tabindex: '0',
+          role: 'button',
+          'aria-label': dotAria,
+          class: 'radar-dot'
         });
         var title = createSvgElement('title');
-        title.textContent = car.country + ' ' + car.model + ' · ' + AXES[axisIdx].label + ': ' + car.radar[AXES[axisIdx].key] + '/100';
+        title.textContent = dotAria;
         dot.appendChild(title);
-        svg.appendChild(dot);
+        dot.addEventListener('pointerenter', function () {
+          setHoveredPoint(carIdx, axisIdx);
+        });
+        dot.addEventListener('pointerleave', function () {
+          setHoveredPoint(null, null);
+        });
+        dot.addEventListener('focus', function () {
+          setHoveredPoint(carIdx, axisIdx);
+        });
+        dot.addEventListener('blur', function () {
+          setHoveredPoint(null, null);
+        });
+        group.appendChild(dot);
+        dots.push({ dot: dot, title: title });
       });
 
-      var legendItem = document.createElement('div');
-      legendItem.className = 'legend-item';
-      legendItem.innerHTML =
-        '<span class="legend-swatch" style="background:' +
-        color +
-        '"></span>' +
-        '<span>' +
-        car.country +
-        ' · ' +
-        car.brand +
-        ' ' +
-        car.model +
-        '</span>';
-      legendContainer.appendChild(legendItem);
+      poly.addEventListener('pointerenter', function () {
+        stateObj.activeLegendIdx = carIdx;
+        applySpotlightState();
+      });
+      poly.addEventListener('pointerleave', function () {
+        stateObj.activeLegendIdx = null;
+        applySpotlightState();
+      });
+
+      stateObj.dataGroup.appendChild(group);
+      newSeriesEls.push({
+        group: group,
+        poly: poly,
+        dots: dots
+      });
+
+      var legendBtn = document.createElement('button');
+      legendBtn.type = 'button';
+      legendBtn.className = 'legend-item legend-item-btn';
+      legendBtn.setAttribute('aria-pressed', 'false');
+      legendBtn.title = '點擊釘選或取消強調此車款雷達輪廓';
+
+      var swatch = document.createElement('span');
+      swatch.className = 'legend-swatch';
+      swatch.style.background = series.color;
+
+      var labelSpan = document.createElement('span');
+      labelSpan.textContent = series.country + ' · ' + series.brand + ' ' + series.model;
+
+      legendBtn.appendChild(swatch);
+      legendBtn.appendChild(labelSpan);
+
+      legendBtn.addEventListener('pointerenter', function () {
+        stateObj.activeLegendIdx = carIdx;
+        applySpotlightState();
+      });
+      legendBtn.addEventListener('pointerleave', function () {
+        stateObj.activeLegendIdx = null;
+        applySpotlightState();
+      });
+      legendBtn.addEventListener('focus', function () {
+        stateObj.activeLegendIdx = carIdx;
+        applySpotlightState();
+      });
+      legendBtn.addEventListener('blur', function () {
+        stateObj.activeLegendIdx = null;
+        applySpotlightState();
+      });
+      legendBtn.addEventListener('click', function () {
+        stateObj.pinnedLegendIdx = stateObj.pinnedLegendIdx === carIdx ? null : carIdx;
+        applySpotlightState();
+      });
+
+      legendContainer.appendChild(legendBtn);
+      legendButtons.push(legendBtn);
     });
 
-    container.appendChild(svg);
+    stateObj.seriesEls = newSeriesEls;
+    updateAxisTooltip(null);
+    applySpotlightState();
+
+    function applyFrame(interpolatedSeries) {
+      interpolatedSeries.forEach(function (snap, idx) {
+        var entry = newSeriesEls[idx];
+        if (!entry) return;
+        entry.group.setAttribute('opacity', snap.opacity.toFixed(3));
+        entry.poly.setAttribute(
+          'points',
+          buildPolygonPointsString(snap.ratios, cx, cy, maxRadius, startAngle, axisCount)
+        );
+        for (var aIdx = 0; aIdx < axisCount; aIdx++) {
+          var angle = startAngle + (aIdx * 2 * Math.PI) / axisCount;
+          var pt = polarToCartesian(cx, cy, maxRadius * snap.ratios[aIdx], angle);
+          var dotObj = entry.dots[aIdx];
+          dotObj.dot.setAttribute('cx', pt.x.toFixed(1));
+          dotObj.dot.setAttribute('cy', pt.y.toFixed(1));
+          dotObj.dot.setAttribute('stroke', P.dotStroke);
+          dotObj.title.textContent =
+            snap.country + ' ' + snap.model + ' · ' + AXES[aIdx].label + ': ' + Math.round(snap.scores[aIdx]) + '/100';
+        }
+      });
+      stateObj.currentSeries = interpolatedSeries;
+    }
+
+    container.__radarState = stateObj;
+
+    // 靜態或無動態模式直接落點
+    if (reduced || sameOrderAndValues) {
+      var settled = targetSeries.map(function (t) {
+        return {
+          id: t.id,
+          country: t.country,
+          brand: t.brand,
+          model: t.model,
+          color: t.color,
+          ratios: t.ratios.slice(),
+          scores: t.scores.slice(),
+          opacity: 1
+        };
+      });
+      applyFrame(settled);
+      stateObj.exitGroup.innerHTML = '';
+      return;
+    }
+
+    // 執行動畫補間：滑桿即時微調採緊湊 240ms，切換車款/增減對手採流暢 560ms
+    var durationMs = onlySliderChanged ? 240 : 560;
+    var exitDurationMs = 280;
+    var maxTotalMs = durationMs + Math.max(0, animPlan.length - 1) * 50;
+    var startTime = null;
+
+    function step(timestamp) {
+      if (startTime === null) startTime = timestamp;
+      var elapsed = timestamp - startTime;
+
+      var frameSeries = animPlan.map(function (plan) {
+        var localElapsed = Math.max(0, elapsed - plan.delayMs);
+        var rawT = Math.min(1, localElapsed / durationMs);
+        var eased = onlySliderChanged ? easeOutCubic(rawT) : easeOutQuint(rawT);
+
+        var ratios = [];
+        var scores = [];
+        for (var i = 0; i < axisCount; i++) {
+          ratios.push(plan.startRatios[i] + (plan.target.ratios[i] - plan.startRatios[i]) * eased);
+          scores.push(plan.startScores[i] + (plan.target.scores[i] - plan.startScores[i]) * eased);
+        }
+        var opacity = plan.startOpacity + (1 - plan.startOpacity) * easeOutCubic(rawT);
+
+        return {
+          id: plan.target.id,
+          country: plan.target.country,
+          brand: plan.target.brand,
+          model: plan.target.model,
+          color: plan.target.color,
+          ratios: ratios,
+          scores: scores,
+          opacity: opacity
+        };
+      });
+
+      applyFrame(frameSeries);
+
+      if (exitingItems.length > 0) {
+        var exT = Math.min(1, elapsed / exitDurationMs);
+        var exEase = easeOutCubic(exT);
+        exitingItems.forEach(function (ex) {
+          var shrunk = ex.startRatios.map(function (r) {
+            return r + (0.08 - r) * exEase;
+          });
+          ex.poly.setAttribute(
+            'points',
+            buildPolygonPointsString(shrunk, cx, cy, maxRadius, startAngle, axisCount)
+          );
+          ex.group.setAttribute('opacity', Math.max(0, ex.startOpacity * (1 - exEase)).toFixed(3));
+        });
+        if (exT >= 1) {
+          stateObj.exitGroup.innerHTML = '';
+          exitingItems = [];
+        }
+      }
+
+      if (elapsed < Math.max(maxTotalMs, exitingItems.length ? exitDurationMs : 0)) {
+        stateObj.rafId = globalScope.requestAnimationFrame(step);
+      } else {
+        stateObj.rafId = 0;
+        stateObj.exitGroup.innerHTML = '';
+      }
+    }
+
+    stateObj.rafId = globalScope.requestAnimationFrame(step);
   }
 
   function renderSprintBars(container, cars, allCars) {
@@ -1545,10 +2358,10 @@
         formatVal: function (v) { return Math.round(v) + ' 年式'; }
       },
       priceUsdK: {
-        label: function () { return '參考售價 (萬 USD)'; },
+        label: function () { return '參考售價 (' + (U.getCurrencyUnitHeaderLabel ? U.getCurrencyUnitHeaderLabel() : '萬 USD') + ')'; },
         getRaw: function (c) { return typeof c.priceUsdK === 'number' ? c.priceUsdK : null; },
-        formatTick: function (v) { return '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1); },
-        formatVal: function (v) { return '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1) + ' 萬 USD'; }
+        formatTick: function (v) { return U.formatPriceCompact ? U.formatPriceCompact(v) : '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1); },
+        formatVal: function (v) { return U.formatPrice ? U.formatPrice(v) : '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1) + ' 萬 USD'; }
       },
       dragCd: {
         label: function () { return '風阻係數 (Cd)'; },

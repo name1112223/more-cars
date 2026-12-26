@@ -53,6 +53,9 @@
   }
 
   function formatPriceUsd(priceUsdK) {
+    if (window.CarUnits && typeof window.CarUnits.formatPrice === 'function') {
+      return window.CarUnits.formatPrice(priceUsdK);
+    }
     if (typeof priceUsdK !== 'number' || !isFinite(priceUsdK)) return '—';
     return '$' + (priceUsdK / 10).toFixed(priceUsdK >= 1000 ? 0 : 1) + ' 萬 USD';
   }
@@ -588,8 +591,547 @@
     });
   }
 
+  function exportDreamGarageCard(tier, selectedCars, stats) {
+    var U = getUnits();
+    var P = getPalette();
+    var list = Array.isArray(selectedCars) ? selectedCars.slice(0, tier.slots) : [];
+    var W = 1200;
+    var H = 740;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    return Promise.all(list.map(function (c) { return loadImage(c.image); })).then(function (imgs) {
+      drawCanvasBackground(ctx, W, H, P);
+
+      // 外框
+      roundRect(ctx, 26, 26, W - 52, H - 52, 22);
+      ctx.strokeStyle = P.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 頂部標題
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.accent;
+      ctx.font = '700 13px "JetBrains Mono", monospace';
+      ctx.fillText('GLOBAL CAR ATLAS · 夢幻車庫組隊挑戰', 54, 72);
+
+      ctx.fillStyle = P.text;
+      ctx.font = '700 32px "Noto Sans TC", sans-serif';
+      ctx.fillText(tier.title + ' · ' + list.length + '/' + tier.slots + ' 車位配置', 54, 114);
+
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '500 14px "Noto Sans TC", sans-serif';
+      ctx.fillText(
+        '預算上限 ' + formatPriceUsd(tier.budgetK) + ' ｜ 已配置 ' + formatPriceUsd(stats.spentK) +
+        (stats.overBudget ? '（超出 ' + formatPriceUsd(Math.abs(stats.remainingK)) + '）' : '（尚餘 ' + formatPriceUsd(stats.remainingK) + '）'),
+        54,
+        144
+      );
+
+      // 右側評級徽章
+      var badgeX = W - 216;
+      var badgeY = 56;
+      roundRect(ctx, badgeX, badgeY, 162, 92, 16);
+      ctx.fillStyle = P.surface;
+      ctx.fill();
+      ctx.strokeStyle = stats.grade === 'S' ? P.accent : P.border;
+      ctx.lineWidth = stats.grade === 'S' ? 2 : 1;
+      ctx.stroke();
+
+      roundRect(ctx, badgeX + 16, badgeY + 18, 56, 56, 12);
+      ctx.fillStyle = stats.grade === 'S' ? P.accent : P.surfaceAlt;
+      ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = stats.grade === 'S' ? '#0f172a' : P.text;
+      ctx.font = '700 32px "Oswald", "Noto Sans TC", sans-serif';
+      ctx.fillText(stats.grade || '—', badgeX + 44, badgeY + 57);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '600 11px "Noto Sans TC", sans-serif';
+      ctx.fillText('綜合評分', badgeX + 86, badgeY + 38);
+      ctx.fillStyle = P.text;
+      ctx.font = '700 22px "JetBrains Mono", monospace';
+      ctx.fillText(String(stats.score || 0), badgeX + 86, badgeY + 66);
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '500 12px "JetBrains Mono", monospace';
+      ctx.fillText('/100', badgeX + 118, badgeY + 66);
+
+      // 預算進度條
+      var barX = 54;
+      var barY = 170;
+      var barW = W - 108;
+      var barH = 12;
+      roundRect(ctx, barX, barY, barW, barH, 6);
+      ctx.fillStyle = P.surfaceAlt;
+      ctx.fill();
+      var fillPct = Math.max(0.02, Math.min(1, stats.spentK / Math.max(1, tier.budgetK)));
+      roundRect(ctx, barX, barY, barW * fillPct, barH, 6);
+      ctx.fillStyle = stats.overBudget ? '#ef4444' : P.accent;
+      ctx.fill();
+
+      // 四格 KPI
+      var kpiItems = [
+        { label: '車庫總馬力', val: U.formatPower(stats.totalHp || 0) },
+        { label: '平均 0–100', val: stats.count ? stats.avgAccel.toFixed(2) + ' 秒' : '—' },
+        { label: '最高極速代表', val: stats.maxSpeedCar ? U.formatSpeed(stats.maxSpeedCar.topSpeed) : '—' },
+        { label: '跨區 / 動力多元', val: stats.regionCount + ' 洲 · ' + stats.ptCount + ' 種動力' }
+      ];
+      var kpiGap = 14;
+      var kpiW = (W - 108 - kpiGap * 3) / 4;
+      kpiItems.forEach(function (item, idx) {
+        var kx = 54 + idx * (kpiW + kpiGap);
+        roundRect(ctx, kx, 200, kpiW, 74, 12);
+        ctx.fillStyle = P.surface;
+        ctx.fill();
+        ctx.strokeStyle = P.border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = P.textMuted;
+        ctx.font = '600 12px "Noto Sans TC", sans-serif';
+        ctx.fillText(item.label, kx + 16, 226);
+
+        ctx.fillStyle = P.text;
+        ctx.font = '700 20px "JetBrains Mono", "Noto Sans TC", sans-serif';
+        ctx.fillText(truncateText(ctx, item.val, kpiW - 28), kx + 16, 256);
+      });
+
+      // 車位卡片列
+      var slotsCount = Math.max(tier.slots, list.length);
+      var cardGap = 14;
+      var cardW = (W - 108 - cardGap * (slotsCount - 1)) / slotsCount;
+      var cardY = 298;
+      var cardH = 342;
+      for (var i = 0; i < slotsCount; i++) {
+        var cx = 54 + i * (cardW + cardGap);
+        var car = list[i];
+        roundRect(ctx, cx, cardY, cardW, cardH, 14);
+        ctx.fillStyle = P.surface;
+        ctx.fill();
+        ctx.strokeStyle = car ? P.slots[i % P.slots.length] : P.border;
+        ctx.lineWidth = car ? 1.5 : 1;
+        ctx.stroke();
+
+        if (!car) {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = P.textMuted;
+          ctx.font = '700 15px "JetBrains Mono", monospace';
+          ctx.fillText('BAY 0' + (i + 1), cx + cardW / 2, cardY + cardH / 2 - 6);
+          ctx.font = '500 12px "Noto Sans TC", sans-serif';
+          ctx.fillText('未配置車位', cx + cardW / 2, cardY + cardH / 2 + 18);
+          continue;
+        }
+
+        var imgH = Math.round(cardW * 0.64);
+        drawCoverImage(ctx, imgs[i], cx + 10, cardY + 10, cardW - 20, imgH, 10, P.surfaceAlt);
+
+        // 價格標籤
+        var pTxt = formatPriceUsd(car.priceUsdK);
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        var pW = Math.min(cardW - 32, ctx.measureText(pTxt).width + 16);
+        roundRect(ctx, cx + cardW - 16 - pW, cardY + 18, pW, 24, 6);
+        ctx.fillStyle = 'rgba(12, 15, 21, 0.85)';
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(truncateText(ctx, pTxt, pW - 8), cx + cardW - 16 - pW / 2, cardY + 34);
+
+        var ty = cardY + imgH + 34;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = P.slots[i % P.slots.length];
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.fillText(truncateText(ctx, 'BAY 0' + (i + 1) + ' · ' + car.country + ' ' + car.year, cardW - 24), cx + 14, ty);
+
+        ctx.fillStyle = P.text;
+        ctx.font = '700 16px "Noto Sans TC", sans-serif';
+        ctx.fillText(truncateText(ctx, car.brand, cardW - 24), cx + 14, ty + 26);
+
+        ctx.fillStyle = P.textSec;
+        ctx.font = '600 14px "Noto Sans TC", sans-serif';
+        ctx.fillText(truncateText(ctx, car.model, cardW - 24), cx + 14, ty + 48);
+
+        ctx.fillStyle = P.textMuted;
+        ctx.font = '500 12px "Noto Sans TC", sans-serif';
+        ctx.fillText(truncateText(ctx, car.powertrainLabel, cardW - 24), cx + 14, ty + 74);
+
+        ctx.fillStyle = P.text;
+        ctx.font = '700 12px "JetBrains Mono", monospace';
+        ctx.fillText(truncateText(ctx, U.formatPower(car.horsepower) + ' · ' + car.accelZeroToHundred.toFixed(2) + 's', cardW - 24), cx + 14, cardY + cardH - 22);
+      }
+
+      // 頁尾明細
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '500 13px "Noto Sans TC", sans-serif';
+      ctx.fillText(
+        '評分明細：完整度 ' + stats.breakdown.slot + '/25 · 性能 ' + stats.breakdown.perf + '/35 · 預算 ' + stats.breakdown.budget + '/15 · 多元 ' + stats.breakdown.diversity + '/25',
+        54,
+        686
+      );
+
+      ctx.textAlign = 'right';
+      ctx.font = '600 13px "JetBrains Mono", monospace';
+      ctx.fillText('Global Car Atlas · Dream Garage Card', W - 54, 686);
+
+      var fileName = sanitizeFilePart('夢幻車庫-' + tier.title + '-' + stats.grade + '級') + '.png';
+      return triggerPngDownload(canvas, fileName);
+    });
+  }
+
+  function exportQuizResultCard(summary) {
+    var P = getPalette();
+    var W = 1080;
+    var H = 600;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    drawCanvasBackground(ctx, W, H, P);
+
+    // 外框
+    roundRect(ctx, 24, 24, W - 48, H - 48, 22);
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 頂部標籤與日期
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.accent;
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('GLOBAL CAR ATLAS · 性能盲測挑戰戰績卡', 54, 72);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 13px "JetBrains Mono", monospace';
+    ctx.fillText(new Date().toISOString().slice(0, 10), W - 54, 72);
+
+    var isSprint = summary.playMode === 'sprint';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.text;
+    ctx.font = '700 38px "Noto Sans TC", sans-serif';
+    ctx.fillText(isSprint ? '十題競速賽戰績' : '無盡連勝挑戰戰績', 54, 128);
+
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 15px "Noto Sans TC", sans-serif';
+    ctx.fillText('題型範圍：' + (summary.categoryLabel || '綜合隨機') + ' ｜ 純本機實測統計紀錄', 54, 160);
+
+    // 右側評級徽章
+    var grade = summary.grade || 'A';
+    var bx = W - 216;
+    var by = 92;
+    roundRect(ctx, bx, by, 162, 118, 16);
+    ctx.fillStyle = P.surface;
+    ctx.fill();
+    ctx.strokeStyle = grade === 'S' ? P.accent : P.border;
+    ctx.lineWidth = grade === 'S' ? 2 : 1.2;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '600 12px "Noto Sans TC", sans-serif';
+    ctx.fillText('綜合評級', bx + 81, by + 30);
+
+    ctx.fillStyle = grade === 'S' ? P.accent : P.text;
+    ctx.font = '700 62px "Oswald", "Noto Sans TC", sans-serif';
+    ctx.fillText(grade, bx + 81, by + 94);
+
+    // 四格數據卡
+    var stats = isSprint
+      ? [
+          { label: '本局得分', val: summary.score + ' / ' + summary.totalRounds },
+          { label: '本局答對率', val: summary.accuracy + '%' },
+          { label: '完成耗時', val: summary.elapsedSec + 's' },
+          { label: '歷史最佳', val: (summary.bestSprintScore || summary.score) + '/10' }
+        ]
+      : [
+          { label: '最高連勝紀錄', val: String(summary.bestStreak || 0) },
+          { label: '目前連勝數', val: String(summary.streak || 0) },
+          { label: '累積答對率', val: summary.accuracy + '%' },
+          { label: '累積作答題數', val: String(summary.totalAnswered || 0) }
+        ];
+
+    var gridY = 250;
+    var gap = 18;
+    var cw = (W - 108 - gap * 3) / 4;
+    var ch = 158;
+    stats.forEach(function (item, idx) {
+      var cx = 54 + idx * (cw + gap);
+      roundRect(ctx, cx, gridY, cw, ch, 14);
+      ctx.fillStyle = P.surface;
+      ctx.fill();
+      ctx.strokeStyle = P.border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 頂部強調線
+      roundRect(ctx, cx + 22, gridY + 24, 36, 4, 2);
+      ctx.fillStyle = P.slots[idx % P.slots.length];
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '600 13px "Noto Sans TC", sans-serif';
+      ctx.fillText(item.label, cx + 22, gridY + 58);
+
+      ctx.fillStyle = P.text;
+      ctx.font = '700 42px "JetBrains Mono", monospace';
+      ctx.fillText(truncateText(ctx, item.val, cw - 40), cx + 22, gridY + 120);
+    });
+
+    // 底部評語與頁尾
+    roundRect(ctx, 54, 444, W - 108, 72, 12);
+    ctx.fillStyle = P.surfaceAlt;
+    ctx.fill();
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.textSec;
+    ctx.font = '600 16px "Noto Sans TC", sans-serif';
+    ctx.fillText(truncateText(ctx, summary.verdict || '涵蓋全球十五國兩百五十輛跨世代性能名駒，實力持續精進。', W - 160), 78, 486);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 13px "Noto Sans TC", sans-serif';
+    ctx.fillText('免登入純本機統計 · 全球汽車性能圖鑑', 54, 550);
+
+    ctx.textAlign = 'right';
+    ctx.font = '600 13px "JetBrains Mono", monospace';
+    ctx.fillText('Global Car Atlas · Blind Test Card', W - 54, 550);
+
+    var tag = isSprint ? '十題競速-' + summary.score + '分' : '最高連勝-' + (summary.bestStreak || 0);
+    var fileName = sanitizeFilePart('性能盲測戰績-' + tag) + '.png';
+    return Promise.resolve(triggerPngDownload(canvas, fileName));
+  }
+
+  function exportPassportCard(data) {
+    var P = getPalette();
+    var W = 1140;
+    var H = 680;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    drawCanvasBackground(ctx, W, H, P);
+
+    // 外框
+    roundRect(ctx, 24, 24, W - 48, H - 48, 22);
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 頂部標籤與日期
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.accent;
+    ctx.font = '700 13px "JetBrains Mono", monospace';
+    ctx.fillText('GLOBAL CAR ATLAS · 個人車迷統計護照', 54, 70);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 13px "JetBrains Mono", monospace';
+    ctx.fillText(new Date().toISOString().slice(0, 10), W - 54, 70);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.text;
+    ctx.font = '700 36px "Noto Sans TC", sans-serif';
+    ctx.fillText('我的全球性能圖鑑紀錄', 54, 120);
+
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 14px "Noto Sans TC", sans-serif';
+    ctx.fillText(
+      '關注樣本 ' + data.sampleCount + ' 輛 ｜ 已解鎖里程碑 ' + data.unlockedCount + ' / ' + data.totalBadges + ' ｜ 純本機統計',
+      54,
+      152
+    );
+
+    // 右側徽章數膠囊
+    var bx = W - 226;
+    var by = 88;
+    roundRect(ctx, bx, by, 172, 74, 14);
+    ctx.fillStyle = P.surface;
+    ctx.fill();
+    ctx.strokeStyle = data.unlockedCount >= data.totalBadges ? P.accent : P.border;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '600 11px "Noto Sans TC", sans-serif';
+    ctx.fillText('探索里程碑', bx + 86, by + 26);
+    ctx.fillStyle = P.accent;
+    ctx.font = '700 28px "JetBrains Mono", monospace';
+    ctx.fillText(data.unlockedCount + ' / ' + data.totalBadges, bx + 86, by + 58);
+
+    // 四格 KPI
+    var kpis = [
+      { label: '已收藏車款', val: String(data.favoriteCount || 0) + ' 輛' },
+      { label: '夢幻車庫存檔', val: String(data.dgSavedCount || 0) + ' 組' },
+      { label: '盲測最高連勝', val: String(data.quizBestStreak || 0) + ' 連勝' },
+      { label: '累積答對率', val: data.quizAccuracy || '—' }
+    ];
+    var ky = 190;
+    var kgap = 16;
+    var kw = (W - 108 - kgap * 3) / 4;
+    var kh = 112;
+    kpis.forEach(function (k, idx) {
+      var kx = 54 + idx * (kw + kgap);
+      roundRect(ctx, kx, ky, kw, kh, 12);
+      ctx.fillStyle = P.surface;
+      ctx.fill();
+      ctx.strokeStyle = P.border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      roundRect(ctx, kx + 18, ky + 18, 28, 3.5, 2);
+      ctx.fillStyle = P.slots[idx % P.slots.length];
+      ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '600 12px "Noto Sans TC", sans-serif';
+      ctx.fillText(k.label, kx + 18, ky + 46);
+
+      ctx.fillStyle = P.text;
+      ctx.font = '700 28px "JetBrains Mono", monospace';
+      ctx.fillText(truncateText(ctx, k.val, kw - 34), kx + 18, ky + 88);
+    });
+
+    // 中層雙欄：動力架構偏好 + 關注產地 Top 3
+    var midY = 326;
+    var midH = 196;
+    var colW = (W - 108 - 20) / 2;
+
+    // 左欄：動力偏好
+    roundRect(ctx, 54, midY, colW, midH, 14);
+    ctx.fillStyle = P.surface;
+    ctx.fill();
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.text;
+    ctx.font = '700 16px "Noto Sans TC", sans-serif';
+    ctx.fillText('動力架構偏好', 76, midY + 34);
+
+    var pts = Array.isArray(data.powertrainBreakdown) ? data.powertrainBreakdown : [];
+    var ptColors = [P.accent, P.slots[1] || '#38bdf8', P.slots[3] || '#34d399'];
+    pts.forEach(function (pt, idx) {
+      var ry = midY + 68 + idx * 42;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = P.textSec;
+      ctx.font = '600 13px "Noto Sans TC", sans-serif';
+      ctx.fillText(pt.label, 76, ry);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = P.text;
+      ctx.font = '700 12px "JetBrains Mono", monospace';
+      ctx.fillText(pt.count + ' 輛 (' + pt.pct + '%)', 54 + colW - 22, ry);
+
+      var barX = 76;
+      var barW = colW - 44;
+      roundRect(ctx, barX, ry + 10, barW, 8, 4);
+      ctx.fillStyle = P.surfaceAlt;
+      ctx.fill();
+      if (pt.pct > 0) {
+        roundRect(ctx, barX, ry + 10, Math.max(8, (barW * pt.pct) / 100), 8, 4);
+        ctx.fillStyle = ptColors[idx % ptColors.length];
+        ctx.fill();
+      }
+    });
+
+    // 右欄：最常關注產地 Top 3
+    var rx = 54 + colW + 20;
+    roundRect(ctx, rx, midY, colW, midH, 14);
+    ctx.fillStyle = P.surface;
+    ctx.fill();
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.text;
+    ctx.font = '700 16px "Noto Sans TC", sans-serif';
+    ctx.fillText('最常關注產地排行', rx + 22, midY + 34);
+
+    var topCountries = Array.isArray(data.topCountries) ? data.topCountries.slice(0, 3) : [];
+    if (!topCountries.length) {
+      ctx.fillStyle = P.textMuted;
+      ctx.font = '500 13px "Noto Sans TC", sans-serif';
+      ctx.fillText('尚未累積足夠收藏與瀏覽紀錄', rx + 22, midY + 106);
+    } else {
+      topCountries.forEach(function (co, idx) {
+        var cy = midY + 56 + idx * 44;
+        roundRect(ctx, rx + 20, cy, colW - 40, 36, 8);
+        ctx.fillStyle = P.surfaceAlt;
+        ctx.fill();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = P.accent;
+        ctx.font = '700 13px "JetBrains Mono", monospace';
+        ctx.fillText('#' + (idx + 1), rx + 34, cy + 23);
+        ctx.fillStyle = P.text;
+        ctx.font = '700 14px "Noto Sans TC", sans-serif';
+        ctx.fillText(truncateText(ctx, co.name, colW - 160), rx + 68, cy + 23);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = P.textMuted;
+        ctx.font = '600 12px "JetBrains Mono", monospace';
+        ctx.fillText('熱度 ' + co.score, rx + colW - 34, cy + 23);
+      });
+    }
+
+    // 底部：徽章進度摘要
+    roundRect(ctx, 54, 544, W - 108, 66, 12);
+    ctx.fillStyle = P.surfaceAlt;
+    ctx.fill();
+    ctx.strokeStyle = P.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '600 12px "Noto Sans TC", sans-serif';
+    ctx.fillText('已解鎖徽章', 76, 582);
+
+    var unlockedNames = Array.isArray(data.unlockedBadgeNames) ? data.unlockedBadgeNames : [];
+    ctx.fillStyle = unlockedNames.length ? P.text : P.textMuted;
+    ctx.font = '600 14px "Noto Sans TC", sans-serif';
+    ctx.fillText(
+      truncateText(
+        ctx,
+        unlockedNames.length ? unlockedNames.join(' · ') : '繼續收藏與挑戰即可解鎖六枚探索里程碑',
+        W - 260
+      ),
+      160,
+      582
+    );
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = P.textMuted;
+    ctx.font = '500 12px "Noto Sans TC", sans-serif';
+    ctx.fillText(
+      '個人筆記與標籤 ' + (data.noteCount || 0) + ' 筆 ｜ 自訂改裝車 ' + (data.savedBuildCount || 0) + ' 輛',
+      54,
+      636
+    );
+
+    ctx.textAlign = 'right';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.fillText('Global Car Atlas · Collector Passport Card', W - 54, 636);
+
+    var fileName = sanitizeFilePart('個人車迷護照-' + new Date().toISOString().slice(0, 10)) + '.png';
+    return Promise.resolve(triggerPngDownload(canvas, fileName));
+  }
+
   globalScope.CarExport = {
     exportCarSpecCard: exportCarSpecCard,
-    exportDuelCard: exportDuelCard
+    exportDuelCard: exportDuelCard,
+    exportDreamGarageCard: exportDreamGarageCard,
+    exportQuizResultCard: exportQuizResultCard,
+    exportPassportCard: exportPassportCard
   };
 })(window);

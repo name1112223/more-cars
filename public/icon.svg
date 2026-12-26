@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141923"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="55%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="redlineGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#ef4444"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="480" height="480" rx="94" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4"/>
+  <!-- Outer precision ring -->
+  <circle cx="256" cy="264" r="164" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="10"/>
+  <!-- Tachometer sweep track -->
+  <path d="M 136 352 A 148 148 0 1 1 376 352" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="26" stroke-linecap="round"/>
+  <!-- Active amber arc -->
+  <path d="M 136 352 A 148 148 0 0 1 334 137" fill="none" stroke="url(#accentGrad)" stroke-width="26" stroke-linecap="round"/>
+  <!-- Redline arc -->
+  <path d="M 347 146 A 148 148 0 0 1 395 294" fill="none" stroke="url(#redlineGrad)" stroke-width="26" stroke-linecap="round"/>
+  <!-- Precision ticks -->
+  <g stroke="rgba(255,255,255,0.55)" stroke-width="6" stroke-linecap="round">
+    <line x1="168" y1="329" x2="184" y2="317"/>
+    <line x1="149" y1="264" x2="169" y2="264"/>
+    <line x1="168" y1="199" x2="184" y2="211"/>
+    <line x1="256" y1="154" x2="256" y2="174"/>
+    <line x1="344" y1="199" x2="328" y2="211"/>
+    <line x1="363" y1="264" x2="343" y2="264"/>
+  </g>
+  <!-- Tachometer needle -->
+  <path d="M 244 274 L 352 166 L 268 258 Z" fill="#f8fafc"/>
+  <path d="M 268 258 L 352 166 L 258 272 Z" fill="#fbbf24"/>
+  <!-- Center hub -->
+  <circle cx="256" cy="264" r="24" fill="#1e2430" stroke="#f59e0b" stroke-width="8"/>
+  <circle cx="256" cy="264" r="8" fill="#f8fafc"/>
+  <!-- Bottom atlas bar -->
+  <rect x="184" y="378" width="144" height="14" rx="7" fill="url(#accentGrad)"/>
+</svg>

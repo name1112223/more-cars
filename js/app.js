@@ -8,7 +8,8 @@
   var SAVED_BUILDS_STORAGE_KEY = 'global_car_saved_builds_v1';
   var THEME_STORAGE_KEY = 'global_car_theme_v1';
   var RECENT_STORAGE_KEY = 'global_car_recent_v1';
-  var QUIZ_BEST_STORAGE_KEY = 'global_car_quiz_best_v1';
+  var CAR_NOTES_STORAGE_KEY = 'global_car_notes_v1';
+  var PRESET_CAR_TAGS = ['必收清單', '賽道玩具', '夢想日常', '經典傳奇', '性價首選', '未來關注'];
   var CUSTOM_CAR_ID = 'custom-sim';
   var SAVED_PREFIX = 'saved:';
   var MAX_COMPARE = 4;
@@ -31,9 +32,11 @@
       getWeightUnitLabel: function () { return 'kg'; },
       getTorqueUnitLabel: function () { return 'Nm'; },
       getPowerToWeightUnitLabel: function () { return 'PS/t'; },
+      getCurrencyUnitLabel: function () { return 'USD'; },
+      getCurrencyUnitHeaderLabel: function () { return '萬USD'; },
       getZeroToHundredLabel: function () { return '0–100 km/h'; },
       getZeroToTwoHundredLabel: function () { return '0–200 km/h'; },
-      getSummaryBadgeText: function () { return 'PS · km/h · kg'; },
+      getSummaryBadgeText: function () { return 'PS · km/h · kg · USD'; },
       convertPower: function (v) { return Math.round(v); },
       convertPowerFromInput: function (v) { return Math.round(v); },
       convertSpeed: function (v) { return Math.round(v); },
@@ -50,13 +53,39 @@
       formatWeight: function (v) { return Math.round(v).toLocaleString('zh-TW') + ' kg'; },
       formatTorque: function (v) { return Math.round(v).toLocaleString('zh-TW') + ' Nm'; },
       formatPowerToWeight: function (v) { return Math.round(v).toLocaleString('zh-TW') + ' PS/t'; },
-      formatAccel: function (v) { return Number(v).toFixed(2).replace(/0$/, '') + ' 秒'; }
+      formatAccel: function (v) { return Number(v).toFixed(2).replace(/0$/, '') + ' 秒'; },
+      formatPrice: function (v) {
+        if (typeof v !== 'number' || !isFinite(v)) return '—';
+        return '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1) + ' 萬 USD';
+      },
+      formatPriceCompact: function (v) {
+        if (typeof v !== 'number' || !isFinite(v)) return '—';
+        return '$' + (v / 10).toFixed(v >= 1000 ? 0 : 1) + ' 萬';
+      },
+      formatPriceRange: function (minV, maxV) {
+        if (typeof minV !== 'number' || !isFinite(minV)) return '—';
+        if (typeof maxV !== 'number' || !isFinite(maxV) || minV === maxV) return '$' + (minV / 10).toFixed(minV >= 1000 ? 0 : 1) + ' 萬 USD';
+        return '$' + (minV / 10).toFixed(minV >= 1000 ? 0 : 1) + ' 萬–$' + (maxV / 10).toFixed(maxV >= 1000 ? 0 : 1) + ' 萬 USD';
+      },
+      getBudgetLabel: function (key) {
+        if (key === 'entry') return '親民 <$15 萬';
+        if (key === 'mid') return '主力 $15–60 萬';
+        if (key === 'hyper') return '頂級 $60 萬+';
+        return '不限預算';
+      }
     };
   }
 
   function formatPriceUsd(priceUsdK) {
-    if (typeof priceUsdK !== 'number' || !isFinite(priceUsdK)) return '—';
-    return '$' + (priceUsdK / 10).toFixed(priceUsdK >= 1000 ? 0 : 1) + ' 萬 USD';
+    return U().formatPrice(priceUsdK);
+  }
+
+  function getInitialGarageLimit() {
+    return window.innerWidth && window.innerWidth <= 640 ? 12 : 24;
+  }
+
+  function getGarageBatchStep() {
+    return window.innerWidth && window.innerWidth <= 640 ? 12 : 24;
   }
 
   function getDefaultCustomSim() {
@@ -126,17 +155,25 @@
     garageView: 'all',
     region: 'all',
     powertrain: 'all',
+    driveGroup: 'all',
+    bodyStyle: 'all',
     era: 'all',
+    ringOnly: false,
     brandCategory: 'all',
     brandName: 'all',
     search: '',
     garageSort: 'hp-desc',
+    garageLimit: getInitialGarageLimit(),
+    garageFiltersExpanded: false,
+    searchDebounceTimer: null,
     finderOpen: false,
     finderBudget: 'all',
     finderStyle: 'balanced',
     finderPowertrain: 'all',
     compareIds: [],
     favoriteIds: loadSavedFavoriteIds(),
+    favTagFilter: 'all',
+    carNotes: loadCarNotes(),
     customSim: loadSavedCustomSim(),
     savedBuilds: loadSavedBuilds(),
     activeSimBuildId: null,
@@ -153,17 +190,27 @@
     lbBrandCategory: 'all',
     lbBrandName: 'all',
     insightsMetric: 'avgHp',
+    valueMetric: 'hp-per-10k',
+    valuePowertrain: 'all',
+    valueBudget: 'all',
     brandDirCat: 'all',
     brandDirSearch: '',
     brandDirSort: 'hp-desc',
-    quizMode: 'mixed',
-    quizStreak: 0,
-    quizBestStreak: loadQuizBestStreak(),
-    quizCorrect: 0,
-    quizTotal: 0,
-    quizRound: null,
-    quizAnswered: false,
-    quizPickedId: null,
+    ringCarA: 'germany-2',
+    ringCarB: 'germany',
+    ringPt: 'all',
+    ringDrive: 'all',
+    ringSearch: '',
+    timelineEra: '2020s',
+    timelineMetric: 'avgHp',
+    dgTier: 'balanced',
+    dgSelectedIds: [],
+    dgPt: 'all',
+    dgAffordOnly: true,
+    dgSearch: '',
+    dgSort: 'value-desc',
+    dgLimit: 12,
+    dgSavedLineups: [],
     filtersHydrated: false,
     qsActiveIndex: 0,
     qsItems: [],
@@ -183,23 +230,6 @@
   };
 
   state.compareIds = loadSavedCompareIds();
-
-  function loadQuizBestStreak() {
-    try {
-      var val = parseInt(window.localStorage.getItem(QUIZ_BEST_STORAGE_KEY), 10);
-      return isFinite(val) && val > 0 ? val : 0;
-    } catch (_err) {
-      return 0;
-    }
-  }
-
-  function saveQuizBestStreak(val) {
-    try {
-      window.localStorage.setItem(QUIZ_BEST_STORAGE_KEY, String(val));
-    } catch (_err) {
-      // 忽略儲存例外
-    }
-  }
 
   function isValidCompareId(id) {
     if (id === CUSTOM_CAR_ID) return true;
@@ -292,6 +322,139 @@
     } catch (_err) {
       // 忽略儲存例外
     }
+  }
+
+  function loadCarNotes() {
+    var result = {};
+    try {
+      var raw = window.localStorage.getItem(CAR_NOTES_STORAGE_KEY);
+      if (!raw) return result;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return result;
+      Object.keys(parsed).forEach(function (carId) {
+        if (!cars.some(function (c) { return c.id === carId; })) return;
+        var entry = parsed[carId];
+        if (!entry || typeof entry !== 'object') return;
+        var note = typeof entry.note === 'string' ? entry.note.slice(0, 280) : '';
+        var tags = Array.isArray(entry.tags)
+          ? entry.tags
+              .filter(function (t) { return typeof t === 'string' && t.trim().length > 0; })
+              .map(function (t) { return t.trim().slice(0, 12); })
+              .filter(function (t, i, arr) { return arr.indexOf(t) === i; })
+              .slice(0, 6)
+          : [];
+        if (note.trim() || tags.length) {
+          result[carId] = {
+            note: note,
+            tags: tags,
+            updatedAt: Number(entry.updatedAt) || Date.now()
+          };
+        }
+      });
+    } catch (_err) {
+      // 忽略儲存限制
+    }
+    return result;
+  }
+
+  function saveCarNotes() {
+    try {
+      window.localStorage.setItem(CAR_NOTES_STORAGE_KEY, JSON.stringify(state.carNotes));
+    } catch (_err) {
+      // 忽略儲存例外
+    }
+  }
+
+  function getCarNoteEntry(carId) {
+    var entry = state.carNotes && state.carNotes[carId];
+    if (!entry) return { note: '', tags: [] };
+    return {
+      note: typeof entry.note === 'string' ? entry.note : '',
+      tags: Array.isArray(entry.tags) ? entry.tags.slice() : []
+    };
+  }
+
+  function setCarNoteEntry(carId, note, tags) {
+    var cleanNote = typeof note === 'string' ? note.slice(0, 280) : '';
+    var cleanTags = Array.isArray(tags)
+      ? tags
+          .filter(function (t) { return typeof t === 'string' && t.trim().length > 0; })
+          .map(function (t) { return t.trim().slice(0, 12); })
+          .filter(function (t, i, arr) { return arr.indexOf(t) === i; })
+          .slice(0, 6)
+      : [];
+    if (!cleanNote.trim() && !cleanTags.length) {
+      delete state.carNotes[carId];
+    } else {
+      state.carNotes[carId] = {
+        note: cleanNote,
+        tags: cleanTags,
+        updatedAt: Date.now()
+      };
+    }
+    saveCarNotes();
+  }
+
+  function countCarNoteRecords() {
+    return Object.keys(state.carNotes || {}).length;
+  }
+
+  function renderFavoritesTagBar() {
+    var bar = document.getElementById('favorites-tag-bar');
+    if (!bar) return;
+    if (state.garageView !== 'favorites') {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      return;
+    }
+
+    var tagCounts = {};
+    var notedCount = 0;
+    state.favoriteIds.forEach(function (id) {
+      var entry = getCarNoteEntry(id);
+      if (entry.note.trim()) notedCount += 1;
+      entry.tags.forEach(function (t) {
+        tagCounts[t] = (tagCounts[t] || 0) + 1;
+      });
+    });
+
+    var tagKeys = Object.keys(tagCounts).sort(function (a, b) {
+      return tagCounts[b] - tagCounts[a] || a.localeCompare(b, 'zh-Hant');
+    });
+
+    if (!tagKeys.length && notedCount === 0) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      if (state.favTagFilter !== 'all') state.favTagFilter = 'all';
+      return;
+    }
+
+    if (state.favTagFilter !== 'all' && state.favTagFilter !== '__has_note__' && !tagCounts[state.favTagFilter]) {
+      state.favTagFilter = 'all';
+    }
+
+    bar.hidden = false;
+    var chips = [
+      '<button type="button" class="fav-tag-chip' + (state.favTagFilter === 'all' ? ' is-active' : '') + '" data-fav-tag="all">全部收藏 <span class="tabular-nums">(' + state.favoriteIds.length + ')</span></button>'
+    ];
+    if (notedCount > 0) {
+      chips.push(
+        '<button type="button" class="fav-tag-chip' + (state.favTagFilter === '__has_note__' ? ' is-active' : '') + '" data-fav-tag="__has_note__">含個人筆記 <span class="tabular-nums">(' + notedCount + ')</span></button>'
+      );
+    }
+    tagKeys.forEach(function (tag) {
+      chips.push(
+        '<button type="button" class="fav-tag-chip' + (state.favTagFilter === tag ? ' is-active' : '') + '" data-fav-tag="' + escapeHtml(tag) + '">' + escapeHtml(tag) + ' <span class="tabular-nums">(' + tagCounts[tag] + ')</span></button>'
+      );
+    });
+    bar.innerHTML = chips.join('');
+
+    bar.querySelectorAll('[data-fav-tag]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.favTagFilter = btn.getAttribute('data-fav-tag') || 'all';
+        renderGarage();
+      });
+    });
   }
 
   function recordRecentCar(carId) {
@@ -426,13 +589,14 @@
             u.formatSpeed(avgSpeed) +
             '</strong></div>' +
             '<div><span class="spec-label">均售價</span><strong>' +
-            formatPriceUsd(avgPrice).replace(' USD', '') +
+            u.formatPriceCompact(avgPrice) +
             '</strong></div>' +
             '</div>' +
             '</article>'
           );
         })
         .join('');
+      revealCardsInContainer(ptGrid, '.insights-pt-card');
     }
 
     if (chartEl && window.CarCharts && typeof window.CarCharts.renderCountryInsightsChart === 'function') {
@@ -445,17 +609,24 @@
           state.garageView = 'all';
           state.region = 'all';
           state.powertrain = 'all';
+          state.driveGroup = 'all';
+          state.bodyStyle = 'all';
           state.era = 'all';
+          state.ringOnly = false;
           state.brandCategory = 'all';
           state.brandName = 'all';
           state.search = countryName;
+          state.garageLimit = getInitialGarageLimit();
           var searchEl = document.getElementById('car-search');
           if (searchEl) searchEl.value = countryName;
           var brandSelectEl = document.getElementById('brand-select');
           if (brandSelectEl) brandSelectEl.value = 'all';
           syncSegmentedButtons('#region-filters', 'data-region', 'all');
           syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+          syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+          syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
           syncSegmentedButtons('#era-filters', 'data-era', 'all');
+          syncRingOnlyButton();
           syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
           updateGarageViewTabsUI();
           renderGarage();
@@ -487,17 +658,24 @@
           state.garageView = 'all';
           state.region = 'all';
           state.powertrain = 'all';
+          state.driveGroup = 'all';
+          state.bodyStyle = 'all';
           state.era = 'all';
+          state.ringOnly = false;
           state.brandCategory = catKey;
           state.brandName = 'all';
           state.search = '';
+          state.garageLimit = getInitialGarageLimit();
           var searchEl = document.getElementById('car-search');
           if (searchEl) searchEl.value = '';
           var brandSelectEl = document.getElementById('brand-select');
           if (brandSelectEl) brandSelectEl.value = 'all';
           syncSegmentedButtons('#region-filters', 'data-region', 'all');
           syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+          syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+          syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
           syncSegmentedButtons('#era-filters', 'data-era', 'all');
+          syncRingOnlyButton();
           syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', catKey);
           updateGarageViewTabsUI();
           renderGarage();
@@ -669,6 +847,237 @@
     } catch (_err) {
       // 忽略無效網址參數
     }
+  }
+
+  function buildCarShareUrl(carId) {
+    var base = window.location.origin + window.location.pathname;
+    var params = new URLSearchParams();
+    params.set('car', carId);
+    return base + '?' + params.toString();
+  }
+
+  function clearCarParamFromUrl() {
+    try {
+      if (!window.location.search) return;
+      var params = new URLSearchParams(window.location.search);
+      if (!params.has('car')) return;
+      params.delete('car');
+      var qs = params.toString();
+      var nextUrl = window.location.pathname + (qs ? '?' + qs : '') + (window.location.hash || '');
+      window.history.replaceState(null, '', nextUrl);
+    } catch (_err) {
+      // 忽略網址列更新例外
+    }
+  }
+
+  function hydrateCarModalFromUrl() {
+    if (!window.location.search) return;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var carId = params.get('car');
+      if (!carId) return;
+      var target = getCarById(carId);
+      if (!target) return;
+      window.setTimeout(function () {
+        openCarModal(carId, null, null, null, '分享連結');
+      }, 220);
+    } catch (_err) {
+      // 忽略無效網址參數
+    }
+  }
+
+  function getCarValueMetrics(car) {
+    var priceK = Math.max(1, Number(car.priceUsdK) || 1);
+    var hp = Math.max(0, Number(car.horsepower) || 0);
+    var pwr = Math.max(0, Number(car.powerToWeight) || 0);
+    var units10k = priceK / 10;
+    return {
+      hpPer10k: hp / units10k,
+      pwrPer10k: pwr / units10k,
+      costPerHp: (priceK * 1000) / Math.max(1, hp),
+      pwr: pwr
+    };
+  }
+
+  function getSimilarRivals(car, limit) {
+    var count = limit || 3;
+    var logPrice = Math.log10(Math.max(10, Number(car.priceUsdK) || 50));
+    var scored = cars
+      .filter(function (c) { return c.id !== car.id; })
+      .map(function (c) {
+        var hpDiff = Math.abs(c.horsepower - car.horsepower) / Math.max(150, car.horsepower);
+        var pwrDiff = Math.abs(c.powerToWeight - car.powerToWeight) / Math.max(120, car.powerToWeight);
+        var yrDiff = Math.abs((c.year || 2020) - (car.year || 2020)) / 30;
+        var priceDiff = Math.abs(Math.log10(Math.max(10, Number(c.priceUsdK) || 50)) - logPrice) / 1.0;
+        var dist = hpDiff * 0.34 + pwrDiff * 0.28 + priceDiff * 0.22 + yrDiff * 0.16;
+        if (c.powertrainType === car.powertrainType) dist -= 0.04;
+        if (c.brand === car.brand) dist += 0.12;
+        return { car: c, dist: dist };
+      })
+      .sort(function (a, b) { return a.dist - b.dist; });
+    return scored.slice(0, count).map(function (s) { return s.car; });
+  }
+
+  function renderValueAnalysis() {
+    var kpiGrid = document.getElementById('value-kpi-grid');
+    var listEl = document.getElementById('value-ranking-list');
+    var statusEl = document.getElementById('value-ranking-status');
+    if (!kpiGrid || !listEl) return;
+
+    var u = U();
+    var allWithVal = cars.map(function (c) {
+      return { car: c, val: getCarValueMetrics(c) };
+    });
+
+    var bestHpVal = allWithVal.slice().sort(function (a, b) { return b.val.hpPer10k - a.val.hpPer10k; })[0];
+    var bestPwrVal = allWithVal.slice().sort(function (a, b) { return b.val.pwrPer10k - a.val.pwrPer10k; })[0];
+    var topPwr = allWithVal.slice().sort(function (a, b) { return b.val.pwr - a.val.pwr; })[0];
+    var under3sCheapest = allWithVal
+      .filter(function (x) { return x.car.accelZeroToHundred <= 3.0; })
+      .sort(function (a, b) { return a.car.priceUsdK - b.car.priceUsdK; })[0];
+
+    var kpiCards = [
+      {
+        label: '最強馬力性價比',
+        entry: bestHpVal,
+        metric: bestHpVal ? bestHpVal.val.hpPer10k.toFixed(1) + ' PS / $10K' : '—',
+        sub: bestHpVal ? '每匹僅約 $' + Math.round(bestHpVal.val.costPerHp).toLocaleString() : ''
+      },
+      {
+        label: '最強推重比投資',
+        entry: bestPwrVal,
+        metric: bestPwrVal ? bestPwrVal.val.pwrPer10k.toFixed(1) + ' PS/t · $10K' : '—',
+        sub: bestPwrVal ? u.formatPowerToWeight(bestPwrVal.car.powerToWeight) : ''
+      },
+      {
+        label: '純粹推重比王者',
+        entry: topPwr,
+        metric: topPwr ? u.formatPowerToWeight(topPwr.car.powerToWeight) : '—',
+        sub: topPwr ? u.formatPower(topPwr.car.horsepower) + ' / ' + u.formatWeight(topPwr.car.curbWeight) : ''
+      },
+      {
+        label: '最親民 3 秒內怪獸',
+        entry: under3sCheapest,
+        metric: under3sCheapest ? formatPriceUsd(under3sCheapest.car.priceUsdK) : '—',
+        sub: under3sCheapest ? u.formatAccel(under3sCheapest.car.accelZeroToHundred) + ' · ' + u.formatPower(under3sCheapest.car.horsepower) : ''
+      }
+    ];
+
+    kpiGrid.innerHTML = kpiCards
+      .filter(function (k) { return k.entry; })
+      .map(function (k) {
+        var c = k.entry.car;
+        return (
+          '<button type="button" class="value-kpi-card" data-value-inspect="' + escapeHtml(c.id) + '">' +
+          '<span class="value-kpi-label">' + escapeHtml(k.label) + '</span>' +
+          '<strong class="value-kpi-car">' + escapeHtml(c.brand + ' ' + c.model) + '</strong>' +
+          '<span class="value-kpi-metric tabular-nums">' + escapeHtml(k.metric) + '</span>' +
+          '<span class="value-kpi-sub tabular-nums">' + escapeHtml(k.sub) + '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+    revealCardsInContainer(kpiGrid, '.value-kpi-card');
+
+    var filtered = allWithVal.filter(function (x) {
+      if (state.valuePowertrain !== 'all' && x.car.powertrainType !== state.valuePowertrain) return false;
+      var p = Number(x.car.priceUsdK) || 0;
+      if (state.valueBudget === 'under-100' && p > 100) return false;
+      if (state.valueBudget === 'under-300' && p > 300) return false;
+      if (state.valueBudget === 'hyper' && p <= 500) return false;
+      return true;
+    });
+
+    var metricKey = state.valueMetric || 'hp-per-10k';
+    filtered.sort(function (a, b) {
+      if (metricKey === 'pwr-per-10k') return b.val.pwrPer10k - a.val.pwrPer10k;
+      if (metricKey === 'cost-per-hp') return a.val.costPerHp - b.val.costPerHp;
+      if (metricKey === 'pwr-rank') return b.val.pwr - a.val.pwr;
+      return b.val.hpPer10k - a.val.hpPer10k;
+    });
+
+    var topList = filtered.slice(0, 12);
+    if (statusEl) {
+      statusEl.textContent = '符合條件 ' + filtered.length + ' 輛 · 顯示前 ' + topList.length + ' 名代表車款';
+    }
+
+    if (!topList.length) {
+      listEl.innerHTML = '<div class="empty-state">目前篩選條件下沒有符合的車款，請放寬動力或售價門檻。</div>';
+      return;
+    }
+
+    var maxScore = metricKey === 'cost-per-hp'
+      ? Math.max.apply(null, topList.map(function (x) { return 1 / Math.max(1, x.val.costPerHp); }))
+      : Math.max.apply(null, topList.map(function (x) {
+          if (metricKey === 'pwr-per-10k') return x.val.pwrPer10k;
+          if (metricKey === 'pwr-rank') return x.val.pwr;
+          return x.val.hpPer10k;
+        }));
+
+    listEl.innerHTML = topList.map(function (item, idx) {
+      var c = item.car;
+      var v = item.val;
+      var raw = metricKey === 'pwr-per-10k'
+        ? v.pwrPer10k
+        : metricKey === 'cost-per-hp'
+          ? 1 / Math.max(1, v.costPerHp)
+          : metricKey === 'pwr-rank'
+            ? v.pwr
+            : v.hpPer10k;
+      var pct = Math.max(10, Math.round((raw / Math.max(0.0001, maxScore)) * 100));
+      var mainDisplay = metricKey === 'pwr-per-10k'
+        ? v.pwrPer10k.toFixed(1) + ' PS/t / $10K'
+        : metricKey === 'cost-per-hp'
+          ? '$' + Math.round(v.costPerHp).toLocaleString() + ' / PS'
+          : metricKey === 'pwr-rank'
+            ? u.formatPowerToWeight(c.powerToWeight)
+            : v.hpPer10k.toFixed(1) + ' PS / $10K';
+      var subMeta = c.country + ' · ' + c.year + ' · ' + c.powertrainLabel + ' · ' + formatPriceUsd(c.priceUsdK);
+      var inDuel = state.compareIds.indexOf(c.id) !== -1;
+
+      return (
+        '<div class="value-rank-row">' +
+        '<span class="value-rank-num tabular-nums' + (idx < 3 ? ' is-top' : '') + '">' + (idx + 1) + '</span>' +
+        '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.brand + ' ' + c.model) + '" class="value-rank-thumb" referrerpolicy="no-referrer" data-val-img="' + escapeHtml(c.id) + '" />' +
+        '<div class="value-rank-main">' +
+        '<div class="value-rank-head">' +
+        '<strong class="value-rank-title">' + escapeHtml(c.brand + ' ' + c.model) + '</strong>' +
+        '<span class="value-rank-badge tabular-nums">' + escapeHtml(mainDisplay) + '</span>' +
+        '</div>' +
+        '<span class="value-rank-meta">' + escapeHtml(subMeta) + ' · ' + escapeHtml(u.formatPower(c.horsepower)) + ' · ' + escapeHtml(u.formatAccel(c.accelZeroToHundred)) + '</span>' +
+        '<div class="value-rank-bar-track"><span class="value-rank-bar-fill pt-' + escapeHtml(c.powertrainType) + '" style="width:' + pct + '%"></span></div>' +
+        '</div>' +
+        '<div class="value-rank-actions">' +
+        '<button type="button" class="btn btn-subtle value-row-btn" data-value-inspect="' + escapeHtml(c.id) + '">規格</button>' +
+        '<button type="button" class="btn ' + (inDuel ? 'btn-primary' : 'btn-secondary') + ' value-row-btn" data-value-duel="' + escapeHtml(c.id) + '">' + (inDuel ? '已選' : '+ 對決') + '</button>' +
+        '</div>' +
+        '</div>'
+      );
+    }).join('');
+
+    listEl.querySelectorAll('[data-val-img]').forEach(function (imgEl) {
+      var cObj = getCarById(imgEl.getAttribute('data-val-img'));
+      if (cObj) bindImageFallback(imgEl, cObj);
+    });
+
+    var navIds = topList.map(function (x) { return x.car.id; });
+    kpiGrid.querySelectorAll('[data-value-inspect]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openCarModal(btn.getAttribute('data-value-inspect'), btn, null, navIds, '價值排行榜');
+      });
+    });
+    listEl.querySelectorAll('[data-value-inspect]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openCarModal(btn.getAttribute('data-value-inspect'), btn, null, navIds, '價值排行榜');
+      });
+    });
+    listEl.querySelectorAll('[data-value-duel]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var cid = btn.getAttribute('data-value-duel');
+        toggleCompareCar(cid);
+        renderValueAnalysis();
+      });
+    });
   }
 
   function isFavorite(carId) {
@@ -914,6 +1323,9 @@
     });
   }
 
+  var lastRenderedHeroId = null;
+  var heroSwapTimerId = null;
+
   function renderHeroShowcase() {
     var car = getCarById(state.featuredId);
     if (!car) return;
@@ -922,8 +1334,12 @@
     var img = document.getElementById('hero-car-image');
     var meta = document.getElementById('hero-car-meta');
     var name = document.getElementById('hero-car-name');
+    var caption = document.querySelector('.hero-caption');
     var telemetry = document.getElementById('hero-telemetry-row');
     var inspectBtn = document.getElementById('hero-inspect-btn');
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var isSwitch = lastRenderedHeroId !== null && lastRenderedHeroId !== car.id;
+    lastRenderedHeroId = car.id;
 
     if (frame && (!img || img.tagName !== 'IMG')) {
       var freshImg = document.createElement('img');
@@ -933,10 +1349,39 @@
       img = freshImg;
     }
 
-    if (img) {
+    function applyHeroImage() {
+      if (!img) return;
       img.src = car.image;
       img.alt = car.country + ' ' + car.brand + ' ' + car.model;
       bindImageFallback(img, car);
+      var finishFade = function () {
+        window.requestAnimationFrame(function () {
+          if (img) img.classList.remove('is-hero-swapping');
+        });
+      };
+      if (img.complete) {
+        finishFade();
+      } else {
+        img.addEventListener('load', finishFade, { once: true });
+        img.addEventListener('error', finishFade, { once: true });
+        window.setTimeout(finishFade, 260);
+      }
+    }
+
+    if (img) {
+      if (heroSwapTimerId) {
+        window.clearTimeout(heroSwapTimerId);
+        heroSwapTimerId = null;
+      }
+      if (isSwitch && !reducedMotion) {
+        img.classList.add('is-hero-swapping');
+        heroSwapTimerId = window.setTimeout(function () {
+          heroSwapTimerId = null;
+          applyHeroImage();
+        }, 90);
+      } else {
+        applyHeroImage();
+      }
     }
 
     if (meta) {
@@ -949,6 +1394,12 @@
       inspectBtn.onclick = function () {
         openCarModal(car.id, inspectBtn);
       };
+    }
+
+    if (isSwitch && !reducedMotion && caption) {
+      caption.classList.remove('is-hero-entering');
+      void caption.offsetWidth;
+      caption.classList.add('is-hero-entering');
     }
 
     if (telemetry) {
@@ -980,7 +1431,80 @@
         u.formatPowerToWeight(car.powerToWeight) +
         '</strong>' +
         '</div>';
+      if (isSwitch && !reducedMotion) {
+        telemetry.classList.remove('is-hero-entering');
+        void telemetry.offsetWidth;
+        telemetry.classList.add('is-hero-entering');
+      }
     }
+  }
+
+  var atlasRevealObserver = null;
+  var atlasRevealDelayMap = new WeakMap();
+
+  function revealAtlasEl(el) {
+    if (!el || !el.classList.contains('atlas-reveal-pending')) return;
+    var delayMs = atlasRevealDelayMap.get(el) || 0;
+    el.classList.remove('atlas-reveal-pending');
+    el.classList.add('atlas-revealed');
+    window.setTimeout(function () {
+      el.classList.remove('atlas-revealed');
+      el.style.removeProperty('--atlas-delay');
+    }, Math.min(delayMs, 300) + 460);
+  }
+
+  function revealCardsInContainer(container, selector) {
+    if (!container) return;
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+    var items = Array.prototype.slice.call(container.querySelectorAll(selector));
+    if (!items.length) return;
+
+    items.forEach(function (el, idx) {
+      var delayMs = Math.min(idx % 8, 7) * 32;
+      atlasRevealDelayMap.set(el, delayMs);
+      el.style.setProperty('--atlas-delay', delayMs + 'ms');
+      el.classList.remove('atlas-revealed');
+      el.classList.add('atlas-reveal-pending');
+    });
+
+    if (!('IntersectionObserver' in window)) {
+      window.requestAnimationFrame(function () {
+        items.forEach(revealAtlasEl);
+      });
+      return;
+    }
+
+    if (!atlasRevealObserver) {
+      atlasRevealObserver = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              revealAtlasEl(entry.target);
+              atlasRevealObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.04, rootMargin: '70px 0px 70px 0px' }
+      );
+    }
+
+    items.forEach(function (el) {
+      atlasRevealObserver.observe(el);
+    });
+
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        var vh = window.innerHeight || 900;
+        items.forEach(function (el) {
+          var rect = el.getBoundingClientRect();
+          if (rect.top < vh * 1.12 && rect.bottom > -60) {
+            revealAtlasEl(el);
+            if (atlasRevealObserver) atlasRevealObserver.unobserve(el);
+          }
+        });
+      });
+    });
   }
 
   function renderHeroKpiStrip() {
@@ -1025,10 +1549,40 @@
         u.getSpeedUnitLabel() +
         '</span>';
     }
+
+    var ringCount = cars.filter(function (c) {
+      return c.nurburgring && typeof c.nurburgring.lapSeconds === 'number';
+    }).length;
+    var ringCountEl = document.getElementById('ring-only-count');
+    if (ringCountEl) {
+      ringCountEl.textContent = '(' + ringCount + ')';
+    }
+
+    var footerSummaryEl = document.getElementById('footer-atlas-summary');
+    if (footerSummaryEl) {
+      var nationTotal = countriesData.length || 15;
+      var brandSet = {};
+      var minYear = Infinity;
+      var maxYear = -Infinity;
+      cars.forEach(function (c) {
+        if (c.brand) brandSet[c.brand] = true;
+        if (typeof c.year === 'number') {
+          if (c.year < minYear) minYear = c.year;
+          if (c.year > maxYear) maxYear = c.year;
+        }
+      });
+      var brandTotal = Object.keys(brandSet).length;
+      var yearSpan = minYear <= maxYear ? minYear + '–' + maxYear + ' 年份跨度' : '';
+      footerSummaryEl.textContent = [
+        '收錄 ' + nationTotal + ' 國 · ' + brandTotal + ' 品牌 · ' + cars.length + ' 輛代表車款',
+        yearSpan,
+        ringCount + ' 輛具紐柏林北環官方／媒體實測圈速'
+      ].filter(Boolean).join(' ｜ ');
+    }
   }
 
   /* ========================================================================
-     互動式十國產地分布地圖
+     互動式十五國產地分布地圖
      ======================================================================== */
 
   function selectMapCountry(countryName) {
@@ -1228,13 +1782,25 @@
         state.garageView = 'all';
         state.region = 'all';
         state.powertrain = 'all';
+        state.driveGroup = 'all';
+        state.bodyStyle = 'all';
         state.era = 'all';
+        state.ringOnly = false;
+        state.brandCategory = 'all';
+        state.brandName = 'all';
         state.search = activeCountryObj.country;
+        state.garageLimit = getInitialGarageLimit();
         var searchEl = document.getElementById('car-search');
         if (searchEl) searchEl.value = activeCountryObj.country;
+        var brandSelectEl = document.getElementById('brand-select');
+        if (brandSelectEl) brandSelectEl.value = 'all';
         syncSegmentedButtons('#region-filters', 'data-region', 'all');
         syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+        syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+        syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
         syncSegmentedButtons('#era-filters', 'data-era', 'all');
+        syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
+        syncRingOnlyButton();
         updateGarageViewTabsUI();
         renderGarage();
         scrollToSection('garage');
@@ -1366,11 +1932,25 @@
     var q = state.search.trim().toLowerCase();
 
     var list = cars.filter(function (car) {
-      if (state.garageView === 'favorites' && !isFavorite(car.id)) return false;
+      if (state.garageView === 'favorites') {
+        if (!isFavorite(car.id)) return false;
+        if (state.favTagFilter && state.favTagFilter !== 'all') {
+          var noteEntry = getCarNoteEntry(car.id);
+          if (state.favTagFilter === '__has_note__') {
+            if (!noteEntry.note.trim()) return false;
+          } else if (noteEntry.tags.indexOf(state.favTagFilter) === -1) {
+            return false;
+          }
+        }
+      }
       if (state.region !== 'all' && car.region !== state.region) return false;
       if (state.powertrain !== 'all' && car.powertrainType !== state.powertrain) return false;
+      if (state.driveGroup !== 'all' && car.driveGroup !== state.driveGroup) return false;
+      if (state.bodyStyle !== 'all' && car.bodyStyle !== state.bodyStyle) return false;
       if (state.era === 'modern' && (car.year || 2024) < 2018) return false;
       if (state.era === 'classic' && (car.year || 2024) > 2017) return false;
+      if (['2020s', '2010s', '2000s', '1990s', 'pre1990'].indexOf(state.era) !== -1 && car.eraDecade !== state.era) return false;
+      if (state.ringOnly && !(car.nurburgring && typeof car.nurburgring.lapSeconds === 'number')) return false;
       if (state.brandCategory !== 'all' && car.brandCategory !== state.brandCategory) return false;
       if (state.brandName !== 'all' && car.brand !== state.brandName) return false;
       if (q) {
@@ -1382,7 +1962,12 @@
           car.brandCategoryLabel || '',
           car.model,
           car.engine,
-          car.powertrainLabel
+          car.powertrainLabel,
+          car.bodyStyleLabel || '',
+          car.driveGroupLabel || '',
+          car.eraDecadeLabel || '',
+          car.drivetrain || '',
+          String(car.year || '')
         ]
           .join(' ')
           .toLowerCase();
@@ -1494,27 +2079,67 @@
       state.garageView === 'favorites' ||
       state.region !== 'all' ||
       state.powertrain !== 'all' ||
+      state.driveGroup !== 'all' ||
+      state.bodyStyle !== 'all' ||
       state.era !== 'all' ||
+      state.ringOnly ||
       state.brandCategory !== 'all' ||
       state.brandName !== 'all' ||
       Boolean(state.search && state.search.trim()) ||
       state.garageSort !== 'hp-desc';
     var quickResetBtn = document.getElementById('garage-quick-reset-btn');
     if (quickResetBtn) quickResetBtn.hidden = !hasActiveFilters;
+    var searchClearBtn = document.getElementById('car-search-clear-btn');
+    if (searchClearBtn) searchClearBtn.hidden = !(state.search && state.search.length > 0);
+    renderGarageActiveChips();
+    syncGarageMobileFilterToggle();
     if (state.filtersHydrated) {
       syncGarageFiltersToUrl();
     }
 
+    var visibleCount = Math.min(filtered.length, Math.max(getInitialGarageLimit(), state.garageLimit));
+    var visibleList = filtered.slice(0, visibleCount);
+    var loadMoreWrap = document.getElementById('garage-load-more-wrap');
+    var loadMoreText = document.getElementById('garage-load-progress-text');
+    var loadMoreFill = document.getElementById('garage-load-track-fill');
+    var loadMoreBtn = document.getElementById('garage-load-more-btn');
+    var showAllBtn = document.getElementById('garage-show-all-btn');
+
     if (statusEl) {
       if (state.garageView === 'favorites') {
         statusEl.textContent =
-          '我的收藏清單：顯示 ' + filtered.length + ' / 共收藏 ' + state.favoriteIds.length + ' 輛車款';
+          '我的收藏清單：顯示 ' + visibleCount + ' / 符合 ' + filtered.length + ' 輛（共收藏 ' + state.favoriteIds.length + ' 輛）';
+      } else if (visibleCount < filtered.length) {
+        statusEl.textContent = '目前顯示 ' + visibleCount + ' / 符合 ' + filtered.length + ' 輛（全站 ' + cars.length + ' 輛）';
       } else {
         statusEl.textContent = '目前顯示 ' + filtered.length + ' / ' + cars.length + ' 輛代表車款';
       }
     }
 
+    if (loadMoreWrap) {
+      var hasMore = filtered.length > visibleCount;
+      loadMoreWrap.hidden = !hasMore;
+      if (hasMore) {
+        var remaining = filtered.length - visibleCount;
+        var nextStep = Math.min(getGarageBatchStep(), remaining);
+        if (loadMoreText) {
+          loadMoreText.textContent = '已載入 ' + visibleCount + ' / ' + filtered.length + ' 輛車款（尚有 ' + remaining + ' 輛）';
+        }
+        if (loadMoreFill) {
+          loadMoreFill.style.width = Math.round((visibleCount / filtered.length) * 100) + '%';
+        }
+        if (loadMoreBtn) {
+          loadMoreBtn.textContent = '載入更多 (+' + nextStep + ')';
+        }
+        if (showAllBtn) {
+          showAllBtn.textContent = '顯示全部 (' + filtered.length + ')';
+        }
+      }
+    }
+
     grid.innerHTML = '';
+
+    renderFavoritesTagBar();
 
     if (filtered.length === 0) {
       var empty = document.createElement('div');
@@ -1548,11 +2173,28 @@
       return;
     }
 
-    filtered.forEach(function (car) {
+    var filteredIds = filtered.map(function (c) { return c.id; });
+    var garageNavLabel = state.garageView === 'favorites' ? '收藏清單' : '車庫篩選';
+    var ringRankInfo = getNurburgringRankMap();
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var cardsToReveal = [];
+
+    if (garageRevealObserver) {
+      garageRevealObserver.disconnect();
+      garageRevealObserver = null;
+    }
+
+    visibleList.forEach(function (car, cardIdx) {
       var isInDuel = state.compareIds.indexOf(car.id) !== -1;
       var favorited = isFavorite(car.id);
       var card = document.createElement('article');
       card.className = 'car-card' + (isInDuel ? ' is-in-duel' : '');
+      if (!reducedMotion) {
+        var delayMs = Math.min(cardIdx % 12, 11) * 38;
+        card.classList.add('is-reveal-pending');
+        card.style.setProperty('--enter-delay', delayMs + 'ms');
+        cardsToReveal.push({ el: card, delayMs: delayMs });
+      }
 
       var media = document.createElement('div');
       media.className = 'car-card-media';
@@ -1560,6 +2202,7 @@
       img.src = car.image;
       img.alt = car.country + ' ' + car.brand + ' ' + car.model;
       img.loading = 'lazy';
+      img.decoding = 'async';
       img.setAttribute('referrerpolicy', 'no-referrer');
       bindImageFallback(img, car);
       media.appendChild(img);
@@ -1619,13 +2262,12 @@
       var actions = document.createElement('div');
       actions.className = 'card-actions';
 
-      var ringRankInfo = getNurburgringRankMap();
       var ringRank = ringRankInfo.map[car.id];
       var isClassic = (car.year || 2024) <= 2017;
-      var eraTag = (car.year ? car.year + ' 年式 · ' : '') + (isClassic ? '經典傳奇' : '現代世代');
+      var eraTag = (car.year ? car.year + ' · ' : '') + (car.bodyStyleLabel || '') + (car.driveGroupLabel ? ' · ' + car.driveGroupLabel : '');
       var ringBadgeText = ringRank
         ? '北環 #' + String(ringRank).padStart(2, '0') + ' · ' + car.nurburgring.lapDisplay
-        : '無官方北環計時';
+        : formatPriceUsd(car.priceUsdK);
 
       var badgeLine = document.createElement('div');
       badgeLine.className = 'card-badges-line';
@@ -1636,13 +2278,10 @@
         escapeHtml(eraTag) +
         '</span>' +
         '<span class="card-ring-tag' +
-        (ringRank ? ' is-timed' : '') +
+        (ringRank ? ' is-timed' : ' is-price') +
         ' tabular-nums">' +
         escapeHtml(ringBadgeText) +
         '</span>';
-
-      var filteredIds = filtered.map(function (c) { return c.id; });
-      var garageNavLabel = state.garageView === 'favorites' ? '收藏清單' : '車庫篩選';
 
       var detailBtn = document.createElement('button');
       detailBtn.type = 'button';
@@ -1678,6 +2317,17 @@
       body.appendChild(title);
       body.appendChild(sub);
       body.appendChild(badgeLine);
+      var cardNoteEntry = getCarNoteEntry(car.id);
+      if (cardNoteEntry.tags.length || cardNoteEntry.note.trim()) {
+        var userTagsLine = document.createElement('div');
+        userTagsLine.className = 'card-user-tags';
+        userTagsLine.innerHTML =
+          cardNoteEntry.tags.map(function (t) {
+            return '<span class="card-user-tag">' + escapeHtml(t) + '</span>';
+          }).join('') +
+          (cardNoteEntry.note.trim() ? '<span class="card-user-note-dot" title="' + escapeHtml(cardNoteEntry.note.trim()) + '">含筆記</span>' : '');
+        body.appendChild(userTagsLine);
+      }
       body.appendChild(specs);
       body.appendChild(actions);
 
@@ -1685,6 +2335,70 @@
       card.appendChild(body);
       attachCardTilt(card);
       grid.appendChild(card);
+    });
+
+    if (!reducedMotion && cardsToReveal.length) {
+      setupGarageCardReveal(cardsToReveal);
+    }
+  }
+
+  var garageRevealObserver = null;
+
+  function revealGarageCard(card, delayMs) {
+    if (!card || !card.classList.contains('is-reveal-pending')) return;
+    card.classList.remove('is-reveal-pending');
+    card.classList.add('is-revealed');
+    window.setTimeout(function () {
+      card.classList.remove('is-revealed');
+      card.classList.add('is-motion-ready');
+      card.style.removeProperty('--enter-delay');
+    }, Math.min(delayMs, 450) + 520);
+  }
+
+  function setupGarageCardReveal(items) {
+    if (!('IntersectionObserver' in window)) {
+      window.requestAnimationFrame(function () {
+        items.forEach(function (item) {
+          revealGarageCard(item.el, item.delayMs);
+        });
+      });
+      return;
+    }
+
+    var delayMap = new WeakMap();
+    garageRevealObserver = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            var el = entry.target;
+            var d = delayMap.get(el) || 0;
+            revealGarageCard(el, d);
+            garageRevealObserver.unobserve(el);
+          }
+        });
+      },
+      { threshold: 0.04, rootMargin: '80px 0px 80px 0px' }
+    );
+
+    items.forEach(function (item) {
+      delayMap.set(item.el, item.delayMs);
+      garageRevealObserver.observe(item.el);
+    });
+
+    // 確保首屏與篩選切換當下已在視窗內的卡片能流暢依序淡入
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        var vh = window.innerHeight || 900;
+        items.forEach(function (item) {
+          var rect = item.el.getBoundingClientRect();
+          if (rect.top < vh * 1.15 && rect.bottom > -80) {
+            revealGarageCard(item.el, item.delayMs);
+            if (garageRevealObserver) {
+              garageRevealObserver.unobserve(item.el);
+            }
+          }
+        });
+      });
     });
   }
 
@@ -1743,14 +2457,150 @@
     });
   }
 
+  function getGarageActiveFilterItems() {
+    var items = [];
+    var regionLabels = { europe: '歐洲', asia: '亞洲', americas: '美洲', oceania: '大洋洲' };
+    var ptLabels = { ice: '純燃油', hybrid: '油電混合', ev: '純電動' };
+    var driveLabels = { awd: '四驅 AWD', rwd: '後驅 RWD', fwd: '前驅 FWD' };
+    var bodyLabels = {
+      coupe: '跑車／超跑',
+      hatch: '掀背鋼砲',
+      sedan: '性能房車',
+      wagon: '旅行車',
+      suv: '性能休旅',
+      roadster: '敞篷／輕量'
+    };
+    var eraLabels = {
+      '2020s': '2020s',
+      '2010s': '2010s',
+      '2000s': '2000s',
+      '1990s': '1990s',
+      pre1990: '≤1989',
+      modern: '現代 (2018+)',
+      classic: '經典 (≤2017)'
+    };
+
+    if (state.region !== 'all') {
+      items.push({ key: 'region', label: '洲別：' + (regionLabels[state.region] || state.region) });
+    }
+    if (state.powertrain !== 'all') {
+      items.push({ key: 'powertrain', label: '動力：' + (ptLabels[state.powertrain] || state.powertrain) });
+    }
+    if (state.driveGroup !== 'all') {
+      items.push({ key: 'driveGroup', label: '驅動：' + (driveLabels[state.driveGroup] || state.driveGroup) });
+    }
+    if (state.bodyStyle !== 'all') {
+      items.push({ key: 'bodyStyle', label: '車型：' + (bodyLabels[state.bodyStyle] || state.bodyStyle) });
+    }
+    if (state.era !== 'all') {
+      items.push({ key: 'era', label: '年代：' + (eraLabels[state.era] || state.era) });
+    }
+    if (state.ringOnly) {
+      items.push({ key: 'ringOnly', label: '僅限北環實測' });
+    }
+    if (state.brandCategory !== 'all') {
+      var catObj = brandCategories.find(function (c) { return c.key === state.brandCategory; });
+      items.push({ key: 'brandCategory', label: '品牌系：' + (catObj ? catObj.label : state.brandCategory) });
+    }
+    if (state.brandName !== 'all') {
+      items.push({ key: 'brandName', label: '品牌：' + state.brandName });
+    }
+    if (state.search && state.search.trim()) {
+      items.push({ key: 'search', label: '關鍵字：「' + state.search.trim() + '」' });
+    }
+    return items;
+  }
+
+  function renderGarageActiveChips() {
+    var root = document.getElementById('garage-active-chips');
+    if (!root) return;
+    var items = getGarageActiveFilterItems();
+    root.innerHTML = '';
+    root.hidden = items.length === 0;
+    if (items.length === 0) return;
+
+    items.forEach(function (item) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'active-filter-chip';
+      chip.setAttribute('aria-label', '移除篩選條件 ' + item.label);
+      chip.innerHTML = '<span>' + escapeHtml(item.label) + '</span><span class="chip-x" aria-hidden="true">×</span>';
+      chip.addEventListener('click', function () {
+        if (item.key === 'region') {
+          state.region = 'all';
+          syncSegmentedButtons('#region-filters', 'data-region', 'all');
+        } else if (item.key === 'powertrain') {
+          state.powertrain = 'all';
+          syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+        } else if (item.key === 'driveGroup') {
+          state.driveGroup = 'all';
+          syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+        } else if (item.key === 'bodyStyle') {
+          state.bodyStyle = 'all';
+          syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
+        } else if (item.key === 'era') {
+          state.era = 'all';
+          syncSegmentedButtons('#era-filters', 'data-era', 'all');
+        } else if (item.key === 'ringOnly') {
+          state.ringOnly = false;
+          syncRingOnlyButton();
+        } else if (item.key === 'brandCategory') {
+          state.brandCategory = 'all';
+          syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
+        } else if (item.key === 'brandName') {
+          state.brandName = 'all';
+          var bs = document.getElementById('brand-select');
+          if (bs) bs.value = 'all';
+        } else if (item.key === 'search') {
+          state.search = '';
+          var si = document.getElementById('car-search');
+          if (si) si.value = '';
+        }
+        state.garageLimit = getInitialGarageLimit();
+        renderGarage();
+      });
+      root.appendChild(chip);
+    });
+  }
+
+  function syncGarageMobileFilterToggle() {
+    var toggleBtn = document.getElementById('garage-filters-toggle-btn');
+    var groupsEl = document.getElementById('garage-filter-groups');
+    var badgeEl = document.getElementById('garage-filters-active-badge');
+    var count = 0;
+    if (state.region !== 'all') count++;
+    if (state.powertrain !== 'all') count++;
+    if (state.driveGroup !== 'all') count++;
+    if (state.bodyStyle !== 'all') count++;
+    if (state.era !== 'all') count++;
+    if (state.ringOnly) count++;
+    if (state.brandCategory !== 'all') count++;
+
+    if (badgeEl) {
+      badgeEl.hidden = count === 0;
+      badgeEl.textContent = String(count);
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', state.garageFiltersExpanded ? 'true' : 'false');
+      toggleBtn.classList.toggle('is-active', state.garageFiltersExpanded);
+    }
+    if (groupsEl) {
+      groupsEl.classList.toggle('is-mobile-open', state.garageFiltersExpanded);
+    }
+  }
+
   function resetGarageFilters() {
     state.region = 'all';
     state.powertrain = 'all';
+    state.driveGroup = 'all';
+    state.bodyStyle = 'all';
     state.era = 'all';
+    state.ringOnly = false;
     state.brandCategory = 'all';
     state.brandName = 'all';
     state.search = '';
     state.garageSort = 'hp-desc';
+    state.garageLimit = getInitialGarageLimit();
 
     var searchEl = document.getElementById('car-search');
     var sortEl = document.getElementById('car-sort');
@@ -1761,9 +2611,19 @@
 
     syncSegmentedButtons('#region-filters', 'data-region', 'all');
     syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+    syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+    syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
     syncSegmentedButtons('#era-filters', 'data-era', 'all');
+    syncRingOnlyButton();
     syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
     renderGarage();
+  }
+
+  function syncRingOnlyButton() {
+    var ringBtn = document.getElementById('ring-only-btn');
+    if (!ringBtn) return;
+    ringBtn.classList.toggle('is-active', Boolean(state.ringOnly));
+    ringBtn.setAttribute('aria-pressed', state.ringOnly ? 'true' : 'false');
   }
 
   function syncSegmentedButtons(rootSelector, attrName, activeValue) {
@@ -2054,7 +2914,8 @@
       window.CarCharts.renderRadarChart(
         document.getElementById('radar-chart-container'),
         document.getElementById('radar-legend'),
-        selectedCars
+        selectedCars,
+        cars.concat([buildCustomCarObject(state.customSim)])
       );
       window.CarCharts.renderSprintBars(
         document.getElementById('sprint-bars-container'),
@@ -2358,7 +3219,7 @@
       quarterMileSec: '0–400m (秒)',
       topSpeed: '極速 (' + u.getSpeedUnitLabel() + ')',
       powerToWeight: '推重比 (' + u.getPowerToWeightUnitLabel() + ')',
-      priceUsdK: '參考售價 (萬USD)',
+      priceUsdK: '參考售價 (' + u.getCurrencyUnitHeaderLabel() + ')',
       nurburgringSeconds: '紐柏林單圈 (分:秒)'
     };
 
@@ -2439,15 +3300,15 @@
         ? car.quarterMileSec.toFixed(2).replace(/0$/, '')
         : '—';
       var priceText = typeof car.priceUsdK === 'number'
-        ? '$' + (car.priceUsdK / 10).toFixed(car.priceUsdK >= 1000 ? 0 : 1)
+        ? u.formatPriceCompact(car.priceUsdK)
         : '—';
 
       var tr = document.createElement('tr');
       tr.innerHTML =
-        '<td class="tabular-nums sticky-col sticky-rank">' +
+        '<td class="tabular-nums sticky-col sticky-rank" data-label="排名">' +
         String(index + 1).padStart(2, '0') +
         '</td>' +
-        '<td class="sticky-col sticky-car"><button type="button" class="row-car-btn" data-car-id="' +
+        '<td class="sticky-col sticky-car" data-label="代表車款"><button type="button" class="row-car-btn" data-car-id="' +
         car.id +
         '">' +
         escapeHtml(car.brand + ' ' + car.model) +
@@ -2465,36 +3326,36 @@
         escapeHtml(car.brand) +
         ' 品牌專頁">品牌</button>' +
         '</td>' +
-        '<td>' +
+        '<td data-label="國家 / 研發地">' +
         escapeHtml(car.country) +
         ' · ' +
         escapeHtml(car.city) +
         '</td>' +
-        '<td>' +
+        '<td data-label="動力架構">' +
         escapeHtml(car.powertrainLabel) +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="馬力 (' + u.getPowerUnitLabel() + ')">' +
         u.convertPower(car.horsepower).toLocaleString('zh-TW') +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="扭力 (' + u.getTorqueUnitLabel() + ')">' +
         u.convertTorque(car.torque).toLocaleString('zh-TW') +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="0–100 (秒)">' +
         car.accelZeroToHundred.toFixed(2).replace(/0$/, '') +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="0–400m (秒)">' +
         qmText +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="極速 (' + u.getSpeedUnitLabel() + ')">' +
         u.convertSpeed(car.topSpeed).toLocaleString('zh-TW') +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="推重比 (' + u.getPowerToWeightUnitLabel() + ')">' +
         u.convertPowerToWeight(car.powerToWeight).toLocaleString('zh-TW') +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="參考售價">' +
         priceText +
         '</td>' +
-        '<td class="num-col tabular-nums">' +
+        '<td class="num-col tabular-nums" data-label="紐柏林單圈">' +
         ringCellHtml +
         '</td>';
 
@@ -2773,7 +3634,7 @@
     if (!car || !modal || !body) return;
 
     stopActiveWindTunnel();
-    if (!preserveTab) {
+    if (!preserveTab || modal.hidden) {
       state.lastFocusedEl = triggerEl || document.activeElement;
       if (Array.isArray(navIds) && navIds.length > 0) {
         state.modalNavIds = navIds.slice();
@@ -2806,6 +3667,7 @@
     var u = U();
     var isInDuel = state.compareIds.indexOf(car.id) !== -1;
     var favorited = isFavorite(car.id);
+    var inDreamGarage = state.dgSelectedIds.indexOf(car.id) !== -1;
     var hasRing = Boolean(car.nurburgring);
     var hasAero = Boolean(car.aero);
     var hasLineage = Array.isArray(car.lineage) && car.lineage.length > 0;
@@ -2997,9 +3859,74 @@
       '<span>' +
       (favorited ? '已收藏（點擊移除）' : '加入收藏夾') +
       '</span></button>' +
+      '<button type="button" id="modal-dg-toggle" class="btn btn-secondary' +
+      (inDreamGarage ? ' is-in-dg' : '') +
+      '" aria-pressed="' +
+      (inDreamGarage ? 'true' : 'false') +
+      '">' +
+      (inDreamGarage ? '已在夢幻車庫（移出）' : '加入夢幻車庫') +
+      '</button>' +
       '<button type="button" id="modal-spotlight-btn" class="btn btn-secondary">設為首頁焦點車款</button>' +
+      '<button type="button" id="modal-share-car-btn" class="btn btn-secondary">複製單車連結</button>' +
       '<button type="button" id="modal-export-png-btn" class="btn btn-secondary">匯出規格圖卡 PNG</button>' +
+      '<button type="button" id="modal-print-btn" class="btn btn-secondary">列印規格書</button>' +
       '</div>' +
+      (function () {
+        var ne = getCarNoteEntry(car.id);
+        var allTags = PRESET_CAR_TAGS.slice();
+        ne.tags.forEach(function (t) {
+          if (allTags.indexOf(t) === -1) allTags.push(t);
+        });
+        return (
+          '<section class="modal-notes-panel" aria-label="個人標籤與筆記">' +
+            '<div class="modal-notes-head">' +
+              '<h3 class="modal-notes-title">個人標籤與筆記</h3>' +
+              '<span id="modal-notes-status" class="modal-notes-status">僅儲存於本機瀏覽器</span>' +
+            '</div>' +
+            '<div id="modal-tags-list" class="modal-tags-list">' +
+              allTags.map(function (t) {
+                var active = ne.tags.indexOf(t) !== -1;
+                return '<button type="button" class="modal-tag-pill' + (active ? ' is-active' : '') + '" data-note-tag="' + escapeHtml(t) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + escapeHtml(t) + '</button>';
+              }).join('') +
+              '<form id="modal-custom-tag-form" class="modal-custom-tag-form">' +
+                '<input type="text" id="modal-custom-tag-input" class="modal-custom-tag-input" maxlength="12" placeholder="+ 自訂標籤" aria-label="新增自訂標籤" />' +
+              '</form>' +
+            '</div>' +
+            '<textarea id="modal-note-input" class="modal-note-input" rows="2" maxlength="280" placeholder="記錄你的試駕心得、喜愛亮點或購車備忘（自動儲存）...">' + escapeHtml(ne.note) + '</textarea>' +
+          '</section>'
+        );
+      })() +
+      (function () {
+        var rivals = getSimilarRivals(car, 3);
+        if (!rivals.length) return '';
+        return (
+          '<section class="modal-rivals-section" aria-label="同級對手推薦">' +
+          '<div class="modal-rivals-head">' +
+          '<h3 class="modal-rivals-title">同級對手推薦</h3>' +
+          '<span class="modal-rivals-hint">依馬力、推重比、年代與售價綜合演算</span>' +
+          '</div>' +
+          '<div class="modal-rivals-grid">' +
+          rivals.map(function (r) {
+            var rInDuel = state.compareIds.indexOf(r.id) !== -1;
+            return (
+              '<div class="modal-rival-card">' +
+              '<img src="' + escapeHtml(r.image) + '" alt="' + escapeHtml(r.brand + ' ' + r.model) + '" class="modal-rival-thumb" referrerpolicy="no-referrer" data-rival-img="' + escapeHtml(r.id) + '" />' +
+              '<div class="modal-rival-body">' +
+              '<span class="modal-rival-meta">' + escapeHtml(r.country + ' · ' + r.year) + '</span>' +
+              '<strong class="modal-rival-name">' + escapeHtml(r.brand + ' ' + r.model) + '</strong>' +
+              '<span class="modal-rival-spec tabular-nums">' + escapeHtml(u.formatPower(r.horsepower) + ' · ' + u.formatAccel(r.accelZeroToHundred)) + '</span>' +
+              '<div class="modal-rival-actions">' +
+              '<button type="button" class="btn btn-subtle modal-rival-btn" data-rival-open="' + escapeHtml(r.id) + '">檢視</button>' +
+              '<button type="button" class="btn ' + (rInDuel ? 'btn-primary' : 'btn-secondary') + ' modal-rival-btn" data-rival-duel="' + escapeHtml(r.id) + '">' + (rInDuel ? '對決中' : '+ 對決') + '</button>' +
+              '</div>' +
+              '</div>' +
+              '</div>'
+            );
+          }).join('') +
+          '</div>' +
+          '</section>'
+        );
+      })() +
       '<div class="modal-kbd-hints" aria-label="規格彈窗快捷鍵提示">' +
       '<span><kbd>←</kbd><kbd>→</kbd> 切換車款</span>' +
       '<span><kbd>F</kbd> 收藏 / 取消收藏</span>' +
@@ -3081,6 +4008,115 @@
       });
     }
 
+    var modalDgBtn = document.getElementById('modal-dg-toggle');
+    if (modalDgBtn) {
+      modalDgBtn.addEventListener('click', function () {
+        toggleDreamGarageFromModal(car.id);
+      });
+    }
+
+    var modalPrintBtn = document.getElementById('modal-print-btn');
+    if (modalPrintBtn) {
+      modalPrintBtn.addEventListener('click', function () {
+        document.body.classList.add('is-printing-car-modal');
+        var cleaned = false;
+        function cleanupPrint() {
+          if (cleaned) return;
+          cleaned = true;
+          document.body.classList.remove('is-printing-car-modal');
+          window.removeEventListener('afterprint', cleanupPrint);
+        }
+        window.addEventListener('afterprint', cleanupPrint);
+        setTimeout(cleanupPrint, 2500);
+        window.print();
+      });
+    }
+
+    (function bindModalNotesEditor() {
+      var tagsWrap = document.getElementById('modal-tags-list');
+      var customForm = document.getElementById('modal-custom-tag-form');
+      var customInput = document.getElementById('modal-custom-tag-input');
+      var noteInput = document.getElementById('modal-note-input');
+      var statusEl = document.getElementById('modal-notes-status');
+      var currentTags = getCarNoteEntry(car.id).tags.slice();
+      var saveTimer = null;
+
+      function persistAndFlash(immediate) {
+        var doSave = function () {
+          setCarNoteEntry(car.id, noteInput ? noteInput.value : '', currentTags);
+          renderGarage();
+          if (statusEl) statusEl.textContent = '已自動儲存於本機';
+        };
+        if (saveTimer) clearTimeout(saveTimer);
+        if (immediate) doSave();
+        else saveTimer = setTimeout(doSave, 260);
+      }
+
+      if (tagsWrap) {
+        tagsWrap.addEventListener('click', function (e) {
+          var pill = e.target.closest('[data-note-tag]');
+          if (!pill) return;
+          var t = pill.getAttribute('data-note-tag');
+          var idx = currentTags.indexOf(t);
+          if (idx !== -1) {
+            currentTags.splice(idx, 1);
+            pill.classList.remove('is-active');
+            pill.setAttribute('aria-pressed', 'false');
+          } else if (currentTags.length < 6) {
+            currentTags.push(t);
+            pill.classList.add('is-active');
+            pill.setAttribute('aria-pressed', 'true');
+          } else {
+            showToast('每輛車最多可附加 6 個標籤');
+            return;
+          }
+          persistAndFlash(true);
+        });
+      }
+
+      if (customForm && customInput && tagsWrap) {
+        customForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var val = customInput.value.trim().slice(0, 12);
+          if (!val) return;
+          if (currentTags.indexOf(val) === -1) {
+            if (currentTags.length >= 6) {
+              showToast('每輛車最多可附加 6 個標籤');
+              return;
+            }
+            currentTags.push(val);
+            var existing = Array.prototype.find.call(tagsWrap.querySelectorAll('[data-note-tag]'), function (el) {
+              return el.getAttribute('data-note-tag') === val;
+            });
+            if (existing) {
+              existing.classList.add('is-active');
+              existing.setAttribute('aria-pressed', 'true');
+            } else {
+              var newPill = document.createElement('button');
+              newPill.type = 'button';
+              newPill.className = 'modal-tag-pill is-active';
+              newPill.setAttribute('data-note-tag', val);
+              newPill.setAttribute('aria-pressed', 'true');
+              newPill.textContent = val;
+              tagsWrap.insertBefore(newPill, customForm);
+            }
+            persistAndFlash(true);
+          }
+          customInput.value = '';
+        });
+      }
+
+      if (noteInput) {
+        noteInput.addEventListener('input', function () {
+          if (statusEl) statusEl.textContent = '儲存中...';
+          persistAndFlash(false);
+        });
+        noteInput.addEventListener('blur', function () {
+          persistAndFlash(true);
+        });
+      }
+    })();
+
     var spotlightBtn = document.getElementById('modal-spotlight-btn');
     if (spotlightBtn) {
       spotlightBtn.addEventListener('click', function () {
@@ -3100,6 +4136,47 @@
         openBrandModal(targetBrand, modalBrandHubBtn);
       });
     }
+
+    var modalShareCarBtn = document.getElementById('modal-share-car-btn');
+    if (modalShareCarBtn) {
+      modalShareCarBtn.addEventListener('click', function () {
+        copyTextToClipboard(
+          buildCarShareUrl(car.id),
+          '已複製「' + car.brand + ' ' + car.model + '」專屬連結'
+        );
+      });
+    }
+
+    body.querySelectorAll('[data-rival-img]').forEach(function (imgEl) {
+      var rObj = getCarById(imgEl.getAttribute('data-rival-img'));
+      if (rObj) bindImageFallback(imgEl, rObj);
+    });
+    body.querySelectorAll('[data-rival-open]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var rId = btn.getAttribute('data-rival-open');
+        openCarModal(rId, btn, 'specs');
+      });
+    });
+    body.querySelectorAll('[data-rival-duel]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var rId = btn.getAttribute('data-rival-duel');
+        var alreadyIn = state.compareIds.indexOf(rId) !== -1;
+        if (!alreadyIn && state.compareIds.indexOf(car.id) === -1 && state.compareIds.length < MAX_COMPARE) {
+          state.compareIds.push(car.id);
+        }
+        toggleCompareCar(rId);
+        var nowIn = state.compareIds.indexOf(rId) !== -1;
+        btn.classList.toggle('btn-primary', nowIn);
+        btn.classList.toggle('btn-secondary', !nowIn);
+        btn.textContent = nowIn ? '對決中' : '+ 對決';
+        var mainDuelBtn = document.getElementById('modal-duel-toggle');
+        if (mainDuelBtn) {
+          mainDuelBtn.textContent = state.compareIds.indexOf(car.id) !== -1
+            ? '已在對決中（前往檢視）'
+            : '加入對決儀表板';
+        }
+      });
+    });
 
     var modalExportPngBtn = document.getElementById('modal-export-png-btn');
     if (modalExportPngBtn) {
@@ -3191,6 +4268,7 @@
     if (!modal || modal.hidden) return;
     stopActiveWindTunnel();
     state.activeModalCarId = null;
+    clearCarParamFromUrl();
     modal.hidden = true;
     if (body) body.innerHTML = '';
     document.body.style.overflow = '';
@@ -3263,11 +4341,10 @@
     var maxHp = Math.max.apply(null, brandCars.map(function (c) { return c.horsepower; })) || 1;
     var priced = brandCars.filter(function (c) { return typeof c.priceUsdK === 'number'; });
     var priceRangeText = priced.length
-      ? (priced.length === 1
-          ? formatPriceUsd(priced[0].priceUsdK)
-          : formatPriceUsd(Math.min.apply(null, priced.map(function (c) { return c.priceUsdK; }))).replace(' USD', '') +
-            ' – ' +
-            formatPriceUsd(Math.max.apply(null, priced.map(function (c) { return c.priceUsdK; }))))
+      ? U().formatPriceRange(
+          Math.min.apply(null, priced.map(function (c) { return c.priceUsdK; })),
+          Math.max.apply(null, priced.map(function (c) { return c.priceUsdK; }))
+        )
       : '—';
 
     var ptSummaryParts = [];
@@ -3435,17 +4512,24 @@
         state.garageView = 'all';
         state.region = 'all';
         state.powertrain = 'all';
+        state.driveGroup = 'all';
+        state.bodyStyle = 'all';
         state.era = 'all';
+        state.ringOnly = false;
         state.brandCategory = 'all';
         state.brandName = brandName;
         state.search = '';
+        state.garageLimit = getInitialGarageLimit();
         var searchEl = document.getElementById('car-search');
         if (searchEl) searchEl.value = '';
         var brandSel = document.getElementById('brand-select');
         if (brandSel) brandSel.value = brandName;
         syncSegmentedButtons('#region-filters', 'data-region', 'all');
         syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+        syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+        syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
         syncSegmentedButtons('#era-filters', 'data-era', 'all');
+        syncRingOnlyButton();
         syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
         updateGarageViewTabsUI();
         renderGarage();
@@ -3504,6 +4588,10 @@
       if (progressBar) {
         progressBar.style.width = pct.toFixed(2) + '%';
       }
+      var sideFill = document.getElementById('side-chapter-fill');
+      if (sideFill) {
+        sideFill.style.height = pct.toFixed(2) + '%';
+      }
       if (ringCircle) {
         var offset = circumference * (1 - pct / 100);
         ringCircle.setAttribute('stroke-dashoffset', offset.toFixed(2));
@@ -3549,10 +4637,10 @@
   }
 
   /* ========================================================================
-     車庫篩選條件網址同步、觸控滑動切車、品牌索引牆、性能問答與全站搜尋
+     車庫篩選條件網址同步、觸控滑動切車、品牌索引牆與全站搜尋
      ======================================================================== */
 
-  var FILTER_PARAM_KEYS = ['region', 'pt', 'era', 'bcat', 'brand', 'q', 'sort', 'view'];
+  var FILTER_PARAM_KEYS = ['region', 'pt', 'drive', 'body', 'era', 'ring', 'bcat', 'brand', 'q', 'sort', 'view'];
 
   function buildGarageFilterShareUrl() {
     var base = window.location.href.split('#')[0].split('?')[0];
@@ -3560,7 +4648,10 @@
     if (state.garageView === 'favorites') params.set('view', 'favorites');
     if (state.region !== 'all') params.set('region', state.region);
     if (state.powertrain !== 'all') params.set('pt', state.powertrain);
+    if (state.driveGroup !== 'all') params.set('drive', state.driveGroup);
+    if (state.bodyStyle !== 'all') params.set('body', state.bodyStyle);
     if (state.era !== 'all') params.set('era', state.era);
+    if (state.ringOnly) params.set('ring', '1');
     if (state.brandCategory !== 'all') params.set('bcat', state.brandCategory);
     if (state.brandName !== 'all') params.set('brand', state.brandName);
     if (state.search && state.search.trim()) params.set('q', state.search.trim());
@@ -3577,7 +4668,10 @@
       if (state.garageView === 'favorites') params.set('view', 'favorites');
       if (state.region !== 'all') params.set('region', state.region);
       if (state.powertrain !== 'all') params.set('pt', state.powertrain);
+      if (state.driveGroup !== 'all') params.set('drive', state.driveGroup);
+      if (state.bodyStyle !== 'all') params.set('body', state.bodyStyle);
       if (state.era !== 'all') params.set('era', state.era);
+      if (state.ringOnly) params.set('ring', '1');
       if (state.brandCategory !== 'all') params.set('bcat', state.brandCategory);
       if (state.brandName !== 'all') params.set('brand', state.brandName);
       if (state.search && state.search.trim()) params.set('q', state.search.trim());
@@ -3599,7 +4693,9 @@
       var params = new URLSearchParams(window.location.search);
       var validRegions = ['all', 'europe', 'asia', 'americas', 'oceania'];
       var validPts = ['all', 'ice', 'hybrid', 'ev'];
-      var validEras = ['all', 'modern', 'classic'];
+      var validDrives = ['all', 'awd', 'rwd', 'fwd'];
+      var validBodies = ['all', 'coupe', 'hatch', 'sedan', 'wagon', 'suv', 'roadster'];
+      var validEras = ['all', '2020s', '2010s', '2000s', '1990s', 'pre1990', 'modern', 'classic'];
       var validCats = ['all'].concat(brandCategories.map(function (c) { return c.key; }));
       var validSorts = ['hp-desc', 'accel-asc', 'quarter-asc', 'speed-desc', 'pwr-desc', 'ring-asc', 'price-asc'];
 
@@ -3608,8 +4704,13 @@
       if (region && validRegions.indexOf(region) !== -1) { state.region = region; matchedAny = true; }
       var pt = params.get('pt');
       if (pt && validPts.indexOf(pt) !== -1) { state.powertrain = pt; matchedAny = true; }
+      var drive = params.get('drive');
+      if (drive && validDrives.indexOf(drive) !== -1) { state.driveGroup = drive; matchedAny = true; }
+      var body = params.get('body');
+      if (body && validBodies.indexOf(body) !== -1) { state.bodyStyle = body; matchedAny = true; }
       var era = params.get('era');
       if (era && validEras.indexOf(era) !== -1) { state.era = era; matchedAny = true; }
+      if (params.get('ring') === '1') { state.ringOnly = true; matchedAny = true; }
       var bcat = params.get('bcat');
       if (bcat && validCats.indexOf(bcat) !== -1) { state.brandCategory = bcat; matchedAny = true; }
       var brand = params.get('brand');
@@ -3624,7 +4725,10 @@
       if (matchedAny) {
         syncSegmentedButtons('#region-filters', 'data-region', state.region);
         syncSegmentedButtons('#powertrain-filters', 'data-powertrain', state.powertrain);
+        syncSegmentedButtons('#drive-filters', 'data-drive', state.driveGroup);
+        syncSegmentedButtons('#body-style-filters', 'data-body-style', state.bodyStyle);
         syncSegmentedButtons('#era-filters', 'data-era', state.era);
+        syncRingOnlyButton();
         syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', state.brandCategory);
         var searchEl = document.getElementById('car-search');
         if (searchEl) searchEl.value = state.search;
@@ -3828,269 +4932,128 @@
         openBrandModal(btn.getAttribute('data-brand-dir-open'), btn);
       });
     });
+    revealCardsInContainer(grid, '.brand-dir-card');
   }
 
-  var QUIZ_METRIC_DEFS = {
-    horsepower: {
-      label: '最大馬力對決',
-      prompt: '哪一輛擁有更高的最大馬力？',
-      higherBetter: true,
-      getValue: function (c) { return c.horsepower; },
-      format: function (c) { return U().formatPower(c.horsepower); }
-    },
-    accelZeroToHundred: {
-      label: '零百加速盲測',
-      prompt: '哪一輛的 0–100 km/h 加速更快？',
-      higherBetter: false,
-      getValue: function (c) { return c.accelZeroToHundred; },
-      format: function (c) { return U().formatAccel(c.accelZeroToHundred); }
-    },
-    topSpeed: {
-      label: '極速王者對決',
-      prompt: '哪一輛的最高極速更高？',
-      higherBetter: true,
-      getValue: function (c) { return c.topSpeed; },
-      format: function (c) { return U().formatSpeed(c.topSpeed); }
-    },
-    powerToWeight: {
-      label: '推重比效率對決',
-      prompt: '哪一輛的馬力重量比更出色？',
-      higherBetter: true,
-      getValue: function (c) { return c.powerToWeight; },
-      format: function (c) { return U().formatPowerToWeight(c.powerToWeight); }
-    },
-    nurburgring: {
-      label: '紐柏林北環單圈',
-      prompt: '哪一輛的紐柏林北環單圈成績更快？',
-      higherBetter: false,
-      filterCar: function (c) { return c.nurburgring && typeof c.nurburgring.lapSeconds === 'number'; },
-      getValue: function (c) { return c.nurburgring.lapSeconds; },
-      format: function (c) { return c.nurburgring.lapDisplay; }
-    },
-    year: {
-      label: '經典年代盲測',
-      prompt: '哪一輛車款的出廠年份更早（更經典）？',
-      higherBetter: false,
-      getValue: function (c) { return c.year || 2024; },
-      format: function (c) { return String(c.year || 2024) + ' 年式'; }
-    }
-  };
-
-  function generateQuizRound() {
-    var modeKeys = Object.keys(QUIZ_METRIC_DEFS);
-    var metricKey = state.quizMode === 'mixed'
-      ? modeKeys[Math.floor(Math.random() * modeKeys.length)]
-      : state.quizMode;
-    var def = QUIZ_METRIC_DEFS[metricKey] || QUIZ_METRIC_DEFS.horsepower;
-    var pool = def.filterCar ? cars.filter(def.filterCar) : cars.slice();
-    if (pool.length < 2) {
-      metricKey = 'horsepower';
-      def = QUIZ_METRIC_DEFS.horsepower;
-      pool = cars.slice();
-    }
-
-    var a = null;
-    var b = null;
-    for (var attempt = 0; attempt < 40; attempt++) {
-      var idxA = Math.floor(Math.random() * pool.length);
-      var idxB = Math.floor(Math.random() * pool.length);
-      if (idxA === idxB) continue;
-      var va = def.getValue(pool[idxA]);
-      var vb = def.getValue(pool[idxB]);
-      if (va !== vb) {
-        a = pool[idxA];
-        b = pool[idxB];
-        break;
+  function getQuickSearchCommands() {
+    return [
+      {
+        id: 'passport',
+        title: '開啟個人護照與本機資料',
+        meta: '檢視收藏統計、里程碑徽章與 JSON 備份還原',
+        keywords: '護照 統計 徽章 備份 還原 資料 passport backup json'
+      },
+      {
+        id: 'passport-export-png',
+        title: '匯出個人車迷護照圖卡 PNG',
+        meta: '一鍵生成收藏統計與動力偏好分享圖卡',
+        keywords: '護照 圖卡 匯出 png 分享 統計報告 passport export'
+      },
+      {
+        id: 'backup-export-json',
+        title: '一鍵下載本機紀錄備份檔 (JSON)',
+        meta: '打包收藏、筆記標籤、夢幻車庫與盲測紀錄',
+        keywords: '備份 下載 匯出 json 跨裝置 backup export'
+      },
+      {
+        id: 'quiz-endless',
+        title: '開始性能盲測挑戰（無盡連勝）',
+        meta: '二選一比較加速、馬力、極速、售價與北環圈速',
+        keywords: '盲測 挑戰 問答 測驗 連勝 誰更快 quiz'
+      },
+      {
+        id: 'quiz-sprint',
+        title: '開始十題競速賽（性能盲測）',
+        meta: '十題計時積分挑戰並可匯出戰績 PNG 圖卡',
+        keywords: '十題 競速 限時 盲測 挑戰 戰績 sprint quiz'
+      },
+      {
+        id: 'favorites',
+        title: '前往我的收藏清單',
+        meta: '檢視已收藏車款並使用個人標籤篩選',
+        keywords: '收藏 喜歡 筆記 標籤 favorites bookmarks'
+      },
+      {
+        id: 'dream-garage',
+        title: '前往夢幻車庫組隊挑戰',
+        meta: '在預算限制內配置 S 級夢幻車庫陣容',
+        keywords: '夢幻車庫 組隊 預算 挑戰 dream garage'
+      },
+      {
+        id: 'nurburgring',
+        title: '前往紐柏林北環圈速排行',
+        meta: '官方單圈排行榜與雙車 20.832 km 距離差距換算',
+        keywords: '紐柏林 北環 賽道 單圈 圈速 nurburgring'
+      },
+      {
+        id: 'toggle-theme',
+        title: state.theme === 'light' ? '切換為深色主題' : '切換為淺色主題',
+        meta: '即時切換全站深淺配色與圖表風格',
+        keywords: '主題 深色 淺色 配色 夜間 日間 theme dark light'
+      },
+      {
+        id: 'shortcuts',
+        title: '查看鍵盤快捷鍵說明 (?)',
+        meta: '檢視全站搜尋、彈窗切換與收藏快捷鍵',
+        keywords: '快捷鍵 鍵盤 說明 help shortcuts'
       }
-    }
-    if (!a || !b) {
-      a = pool[0];
-      b = pool[1];
-    }
-
-    var valA = def.getValue(a);
-    var valB = def.getValue(b);
-    var winnerId = def.higherBetter ? (valA > valB ? a.id : b.id) : (valA < valB ? a.id : b.id);
-
-    state.quizRound = {
-      metricKey: metricKey,
-      carA: a,
-      carB: b,
-      winnerId: winnerId
-    };
-    state.quizAnswered = false;
-    state.quizPickedId = null;
-  }
-
-  function updateQuizStatsUI() {
-    var streakEl = document.getElementById('quiz-streak');
-    var bestEl = document.getElementById('quiz-best-streak');
-    var accEl = document.getElementById('quiz-accuracy');
-    var totalEl = document.getElementById('quiz-total');
-    if (streakEl) streakEl.textContent = String(state.quizStreak);
-    if (bestEl) bestEl.textContent = String(state.quizBestStreak);
-    if (totalEl) totalEl.textContent = String(state.quizTotal);
-    if (accEl) {
-      accEl.textContent = state.quizTotal
-        ? Math.round((state.quizCorrect / state.quizTotal) * 100) + '%'
-        : '—';
-    }
-  }
-
-  function answerQuiz(pickedId) {
-    if (!state.quizRound || state.quizAnswered) return;
-    state.quizAnswered = true;
-    state.quizPickedId = pickedId;
-    state.quizTotal += 1;
-    var isRight = pickedId === state.quizRound.winnerId;
-    if (isRight) {
-      state.quizCorrect += 1;
-      state.quizStreak += 1;
-      if (state.quizStreak > state.quizBestStreak) {
-        state.quizBestStreak = state.quizStreak;
-        saveQuizBestStreak(state.quizBestStreak);
-        showToast('恭喜突破個人最高連勝紀錄：' + state.quizBestStreak + ' 連勝！');
-      }
-    } else {
-      state.quizStreak = 0;
-    }
-    updateQuizStatsUI();
-    renderQuizArena(false);
-  }
-
-  function renderQuizArena(ensureRound) {
-    var arena = document.getElementById('quiz-arena');
-    if (!arena) return;
-    if (ensureRound && !state.quizRound) {
-      generateQuizRound();
-    }
-    updateQuizStatsUI();
-    var round = state.quizRound;
-    if (!round) return;
-    var def = QUIZ_METRIC_DEFS[round.metricKey] || QUIZ_METRIC_DEFS.horsepower;
-    var revealed = state.quizAnswered;
-    var isRight = revealed && state.quizPickedId === round.winnerId;
-    var promptText = round.metricKey === 'accelZeroToHundred'
-      ? '哪一輛的 ' + U().getZeroToHundredLabel() + ' 加速更快？'
-      : def.prompt;
-
-    function buildCardHtml(car, slotNum) {
-      var isWinner = revealed && car.id === round.winnerId;
-      var isPickedWrong = revealed && car.id === state.quizPickedId && !isWinner;
-      var cls = 'quiz-car-card';
-      if (isWinner) cls += ' is-winner';
-      if (isPickedWrong) cls += ' is-wrong';
-      var clueLine = round.metricKey === 'year'
-        ? car.country + ' · ' + car.powertrainLabel
-        : car.country + ' · ' + car.year + ' 年式 · ' + car.powertrainLabel;
-      var valueDisplay = revealed ? def.format(car) : '？？？';
-
-      return (
-        '<button type="button" class="' + cls + '" data-quiz-pick="' + escapeHtml(car.id) + '"' + (revealed ? ' disabled' : '') + '>' +
-        '<div class="quiz-car-media">' +
-        '<img src="' + escapeHtml(car.image) + '" alt="' + escapeHtml(car.brand + ' ' + car.model) + '" referrerpolicy="no-referrer" data-quiz-img="' + escapeHtml(car.id) + '" />' +
-        '<span class="quiz-key-badge tabular-nums">' + slotNum + '</span>' +
-        (revealed && isWinner ? '<span class="quiz-result-chip is-win">勝出</span>' : '') +
-        (revealed && isPickedWrong ? '<span class="quiz-result-chip is-lose">答錯</span>' : '') +
-        '</div>' +
-        '<div class="quiz-car-body">' +
-        '<span class="quiz-car-meta">' + escapeHtml(clueLine) + '</span>' +
-        '<strong class="quiz-car-title">' + escapeHtml(car.brand + ' ' + car.model) + '</strong>' +
-        '<span class="quiz-car-engine">' + escapeHtml(car.engine) + '</span>' +
-        '<div class="quiz-car-reveal tabular-nums">' + escapeHtml(valueDisplay) + '</div>' +
-        '</div>' +
-        '</button>'
-      );
-    }
-
-    var feedbackHtml = revealed
-      ? '<div class="quiz-feedback ' + (isRight ? 'is-right' : 'is-wrong') + '">' +
-        '<strong>' + (isRight ? '答對了！連勝延續至 ' + state.quizStreak + ' 題' : '可惜差一點！本題正確答案已標示') + '</strong>' +
-        '<div class="quiz-feedback-actions">' +
-        '<button type="button" id="quiz-next-btn" class="btn btn-primary">下一題 →</button>' +
-        '<button type="button" id="quiz-duel-pair-btn" class="btn btn-secondary">送入對決儀表</button>' +
-        '<button type="button" id="quiz-inspect-a-btn" class="btn btn-subtle">左車規格</button>' +
-        '<button type="button" id="quiz-inspect-b-btn" class="btn btn-subtle">右車規格</button>' +
-        '</div>' +
-        '</div>'
-      : '<p class="quiz-hint">點擊卡片或按鍵盤 <kbd>1</kbd> / <kbd>2</kbd> 作答</p>';
-
-    arena.innerHTML =
-      '<div class="quiz-prompt-head">' +
-      '<span class="quiz-topic-tag">' + escapeHtml(def.label) + '</span>' +
-      '<h3 class="quiz-prompt-title">' + escapeHtml(promptText) + '</h3>' +
-      '</div>' +
-      '<div class="quiz-vs-grid">' +
-      buildCardHtml(round.carA, 1) +
-      '<div class="quiz-vs-badge" aria-hidden="true">VS</div>' +
-      buildCardHtml(round.carB, 2) +
-      '</div>' +
-      feedbackHtml;
-
-    arena.querySelectorAll('[data-quiz-img]').forEach(function (imgEl) {
-      var cObj = getCarById(imgEl.getAttribute('data-quiz-img'));
-      if (cObj) bindImageFallback(imgEl, cObj);
-    });
-
-    arena.querySelectorAll('[data-quiz-pick]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        answerQuiz(btn.getAttribute('data-quiz-pick'));
-      });
-    });
-
-    var nextBtn = document.getElementById('quiz-next-btn');
-    if (nextBtn) {
-      nextBtn.addEventListener('click', function () {
-        generateQuizRound();
-        renderQuizArena(false);
-      });
-    }
-    var duelPairBtn = document.getElementById('quiz-duel-pair-btn');
-    if (duelPairBtn) {
-      duelPairBtn.addEventListener('click', function () {
-        state.compareIds = [round.carA.id, round.carB.id];
-        saveCompareIds();
-        updateDuelCountUI();
-        renderGarage();
-        renderCompareDashboard();
-        scrollToSection('compare');
-        showToast('已將本題兩輛車送入性能對決儀表');
-      });
-    }
-    var inspectABtn = document.getElementById('quiz-inspect-a-btn');
-    if (inspectABtn) {
-      inspectABtn.addEventListener('click', function () {
-        openCarModal(round.carA.id, inspectABtn, null, [round.carA.id, round.carB.id], '問答挑戰');
-      });
-    }
-    var inspectBBtn = document.getElementById('quiz-inspect-b-btn');
-    if (inspectBBtn) {
-      inspectBBtn.addEventListener('click', function () {
-        openCarModal(round.carB.id, inspectBBtn, null, [round.carA.id, round.carB.id], '問答挑戰');
-      });
-    }
+    ];
   }
 
   function buildQuickSearchItems(query) {
     var q = (query || '').trim().toLowerCase();
     var allBrands = getBrandDirectoryEntries();
+    var commands = getQuickSearchCommands();
     var items = [];
 
     if (!q) {
-      // Quick defaults: top 3 countries, top 4 brands, top 5 iconic cars
+      // 空查詢優先顯示高頻指令、近期瀏覽車款、熱門產地與品牌
+      commands.slice(0, 4).forEach(function (cmd) {
+        items.push({
+          type: 'command',
+          group: '快捷指令',
+          title: cmd.title,
+          meta: cmd.meta,
+          value: cmd.id
+        });
+      });
+
+      if (state.recentIds.length) {
+        state.recentIds.slice(0, 3).forEach(function (rid) {
+          var rc = getCarById(rid);
+          if (!rc) return;
+          var rNote = getCarNoteEntry(rc.id);
+          items.push({
+            type: 'car',
+            group: '近期瀏覽車款',
+            title: rc.brand + ' ' + rc.model,
+            meta:
+              rc.country +
+              ' · ' +
+              rc.year +
+              ' 年 · ' +
+              U().formatPower(rc.horsepower) +
+              (rNote.tags.length ? ' · 標籤：' + rNote.tags.slice(0, 2).join(' / ') : ''),
+            value: rc.id,
+            thumb: rc.image
+          });
+        });
+      }
+
       countriesData.slice(0, 3).forEach(function (co) {
+        var coCount = cars.filter(function (c) { return c.country === co.country; }).length;
         items.push({
           type: 'country',
           group: '熱門產地國家',
           title: co.country,
-          meta: co.countryEn + ' · 5 輛代表車',
+          meta: co.countryEn + ' · ' + coCount + ' 輛代表車',
           value: co.country
         });
       });
       allBrands
         .slice()
         .sort(function (a, b) { return b.count - a.count || b.avgHp - a.avgHp; })
-        .slice(0, 4)
+        .slice(0, 3)
         .forEach(function (b) {
           items.push({
             type: 'brand',
@@ -4100,27 +5063,31 @@
             value: b.brand
           });
         });
-      cars.slice(0, 5).forEach(function (c) {
-        items.push({
-          type: 'car',
-          group: '焦點代表車款',
-          title: c.brand + ' ' + c.model,
-          meta: c.country + ' · ' + c.year + ' 年 · ' + U().formatPower(c.horsepower),
-          value: c.id,
-          thumb: c.image
-        });
-      });
       return items;
     }
+
+    commands.forEach(function (cmd) {
+      var chay = (cmd.title + ' ' + cmd.meta + ' ' + cmd.keywords).toLowerCase();
+      if (chay.indexOf(q) !== -1) {
+        items.push({
+          type: 'command',
+          group: '快捷指令',
+          title: cmd.title,
+          meta: cmd.meta,
+          value: cmd.id
+        });
+      }
+    });
 
     countriesData.forEach(function (co) {
       var hay = (co.country + ' ' + co.countryEn + ' ' + (co.hubCity || '')).toLowerCase();
       if (hay.indexOf(q) !== -1) {
+        var coCount = cars.filter(function (c) { return c.country === co.country; }).length;
         items.push({
           type: 'country',
           group: '國家篩選',
           title: co.country,
-          meta: co.countryEn + ' · 點擊於車庫顯示該國 5 輛車',
+          meta: co.countryEn + ' · 點擊於車庫顯示該國 ' + coCount + ' 輛車',
           value: co.country
         });
       }
@@ -4140,25 +5107,92 @@
     });
 
     cars.forEach(function (c) {
-      var hay = (c.brand + ' ' + c.model + ' ' + c.country + ' ' + c.countryEn + ' ' + c.city + ' ' + c.engine + ' ' + c.powertrainLabel + ' ' + (c.brandCategoryLabel || '') + ' ' + c.year).toLowerCase();
+      var noteEntry = getCarNoteEntry(c.id);
+      var tagStr = noteEntry.tags.join(' ');
+      var noteStr = noteEntry.note || '';
+      var hay = (
+        c.brand + ' ' + c.model + ' ' + c.country + ' ' + c.countryEn + ' ' + c.city + ' ' +
+        c.engine + ' ' + c.powertrainLabel + ' ' + (c.brandCategoryLabel || '') + ' ' +
+        (c.bodyStyleLabel || '') + ' ' + (c.driveGroupLabel || '') + ' ' + (c.eraDecadeLabel || '') + ' ' +
+        c.year + ' ' + tagStr + ' ' + noteStr
+      ).toLowerCase();
       if (hay.indexOf(q) !== -1) {
+        var matchedPersonal =
+          (tagStr && tagStr.toLowerCase().indexOf(q) !== -1) ||
+          (noteStr && noteStr.toLowerCase().indexOf(q) !== -1);
+        var extraMeta = '';
+        if (matchedPersonal) {
+          if (noteEntry.tags.length && tagStr.toLowerCase().indexOf(q) !== -1) {
+            extraMeta = ' · 標籤：' + noteEntry.tags.join(' / ');
+          } else if (noteStr.trim()) {
+            extraMeta = ' · 筆記：「' + noteStr.trim().slice(0, 22) + (noteStr.trim().length > 22 ? '…' : '') + '」';
+          }
+        }
         items.push({
           type: 'car',
-          group: '代表車款',
+          group: matchedPersonal ? '符合個人筆記 / 標籤' : '代表車款',
           title: c.brand + ' ' + c.model,
-          meta: c.country + ' · ' + c.year + ' 年 · ' + U().formatPower(c.horsepower) + ' · ' + c.engine,
+          meta: c.country + ' · ' + c.year + ' · ' + (c.bodyStyleLabel || '') + ' · ' + U().formatPower(c.horsepower) + extraMeta,
           value: c.id,
           thumb: c.image
         });
       }
     });
 
-    return items.slice(0, 18);
+    return items.slice(0, 22);
   }
 
   function executeQuickSearchItem(item) {
     if (!item) return;
     closeQuickSearchModal(true);
+    if (item.type === 'command') {
+      switch (item.value) {
+        case 'passport':
+          openPassportModal(state.qsLastFocusedEl, 'stats');
+          break;
+        case 'passport-export-png':
+          triggerPassportCardExport();
+          break;
+        case 'backup-export-json':
+          exportBackupJsonFile();
+          break;
+        case 'quiz-endless':
+          quizState.playMode = 'endless';
+          document.querySelectorAll('#quiz-format-bar [data-quiz-format]').forEach(function (b) {
+            var active = b.getAttribute('data-quiz-format') === 'endless';
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          openQuizModal(state.qsLastFocusedEl);
+          break;
+        case 'quiz-sprint':
+          quizState.playMode = 'sprint';
+          document.querySelectorAll('#quiz-format-bar [data-quiz-format]').forEach(function (b) {
+            var active = b.getAttribute('data-quiz-format') === 'sprint';
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          openQuizModal(state.qsLastFocusedEl);
+          break;
+        case 'favorites':
+          scrollToSection('favorites');
+          break;
+        case 'dream-garage':
+          scrollToSection('dream-garage');
+          break;
+        case 'nurburgring':
+          scrollToSection('nurburgring');
+          break;
+        case 'toggle-theme':
+          applyTheme(state.theme === 'light' ? 'dark' : 'light', true);
+          showToast('已切換為' + (state.theme === 'light' ? '淺色' : '深色') + '主題');
+          break;
+        case 'shortcuts':
+          openShortcutsModal(state.qsLastFocusedEl);
+          break;
+      }
+      return;
+    }
     if (item.type === 'car') {
       openCarModal(item.value, state.qsLastFocusedEl, null, cars.map(function (c) { return c.id; }), '全站搜尋');
     } else if (item.type === 'brand') {
@@ -4167,17 +5201,24 @@
       state.garageView = 'all';
       state.region = 'all';
       state.powertrain = 'all';
+      state.driveGroup = 'all';
+      state.bodyStyle = 'all';
       state.era = 'all';
+      state.ringOnly = false;
       state.brandCategory = 'all';
       state.brandName = 'all';
       state.search = item.value;
+      state.garageLimit = getInitialGarageLimit();
       var searchEl = document.getElementById('car-search');
       if (searchEl) searchEl.value = item.value;
       var brandSel = document.getElementById('brand-select');
       if (brandSel) brandSel.value = 'all';
       syncSegmentedButtons('#region-filters', 'data-region', 'all');
       syncSegmentedButtons('#powertrain-filters', 'data-powertrain', 'all');
+      syncSegmentedButtons('#drive-filters', 'data-drive', 'all');
+      syncSegmentedButtons('#body-style-filters', 'data-body-style', 'all');
       syncSegmentedButtons('#era-filters', 'data-era', 'all');
+      syncRingOnlyButton();
       syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', 'all');
       updateGarageViewTabsUI();
       renderGarage();
@@ -4206,7 +5247,14 @@
         lastGroup = item.group;
         html += '<div class="qs-group-label">' + escapeHtml(item.group) + '</div>';
       }
-      var typeBadge = item.type === 'car' ? '車款' : (item.type === 'brand' ? '品牌' : '國家');
+      var typeBadge =
+        item.type === 'command'
+          ? '指令'
+          : item.type === 'car'
+          ? '車款'
+          : item.type === 'brand'
+          ? '品牌'
+          : '國家';
       html +=
         '<button type="button" role="option" aria-selected="' + (idx === state.qsActiveIndex ? 'true' : 'false') + '" class="qs-result-item' +
         (idx === state.qsActiveIndex ? ' is-active' : '') +
@@ -4262,10 +5310,10 @@
     var modal = document.getElementById('quick-search-modal');
     if (!modal || modal.hidden) return;
     modal.hidden = true;
-    var carModal = document.getElementById('car-modal');
-    var brandModal = document.getElementById('brand-modal');
-    var shortcutsModal = document.getElementById('shortcuts-modal');
-    if ((!carModal || carModal.hidden) && (!brandModal || brandModal.hidden) && (!shortcutsModal || shortcutsModal.hidden)) {
+    var anyOpen = Array.prototype.some.call(document.querySelectorAll('.modal-backdrop'), function (m) {
+      return !m.hidden;
+    });
+    if (!anyOpen) {
       document.body.style.overflow = '';
     }
     if (!skipRestoreFocus && state.qsLastFocusedEl && typeof state.qsLastFocusedEl.focus === 'function') {
@@ -4299,10 +5347,43 @@
     setActiveNav(sectionId);
   }
 
+  var NAV_ROUTE_GROUP_MAP = {
+    overview: 'explore',
+    'origin-map': 'explore',
+    garage: 'explore',
+    favorites: 'explore',
+    compare: 'arena',
+    nurburgring: 'arena',
+    'dream-garage': 'arena',
+    insights: 'insights',
+    timeline: 'insights'
+  };
+
+  function closeAllNavDropdowns() {
+    document.querySelectorAll('.nav-dropdown').forEach(function (menu) {
+      menu.hidden = true;
+    });
+    document.querySelectorAll('.nav-group-trigger').forEach(function (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
   function setActiveNav(sectionId) {
     var navId = sectionId === 'garage' && state.garageView === 'favorites' ? 'favorites' : sectionId;
-    document.querySelectorAll('.nav-link, .mobile-nav-link').forEach(function (link) {
-      link.classList.toggle('is-active', link.getAttribute('data-route') === navId);
+    var activeGroup = NAV_ROUTE_GROUP_MAP[navId] || null;
+    document.querySelectorAll('.nav-link[data-route], .nav-dropdown-item, .mobile-nav-link, .side-chapter-dot').forEach(function (link) {
+      var isAct = link.getAttribute('data-route') === navId;
+      link.classList.toggle('is-active', isAct);
+      if (link.classList.contains('side-chapter-dot')) {
+        if (isAct) {
+          link.setAttribute('aria-current', 'location');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      }
+    });
+    document.querySelectorAll('.nav-group-trigger').forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-nav-group-btn') === activeGroup);
     });
   }
 
@@ -4333,6 +5414,12 @@
       var active = (preset === 'metric' && isMetric) || (preset === 'imperial' && isImperial);
       btn.classList.toggle('is-active', active);
     });
+
+    // 同步推薦篩選引導的預算區間文案為目前貨幣
+    document.querySelectorAll('#finder-budget [data-finder-budget]').forEach(function (btn) {
+      var key = btn.getAttribute('data-finder-budget');
+      btn.textContent = u.getBudgetLabel(key);
+    });
   }
 
   function syncThemeButtonsUI() {
@@ -4357,6 +5444,10 @@
     } else {
       document.documentElement.removeAttribute('data-theme');
     }
+    var themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', nextTheme === 'light' ? '#f4f6f9' : '#0b0e14');
+    }
     if (persist) {
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
@@ -4368,7 +5459,9 @@
     renderOriginMapSection();
     renderCustomSimulator();
     renderCompareDashboard();
+    renderNurburgringSection();
     renderInsightsSection();
+    renderTimelineSection();
     renderScatterSection();
   }
 
@@ -4383,10 +5476,13 @@
     renderCustomSimulator();
     renderSavedBuildsList();
     renderCompareDashboard();
+    renderNurburgringSection();
     renderInsightsSection();
+    renderValueAnalysis();
+    renderTimelineSection();
+    renderDreamGarageSection();
     renderScatterSection();
     renderBrandDirectory();
-    renderQuizArena(false);
     renderLeaderboard();
   }
 
@@ -4446,12 +5542,44 @@
   }
 
   function bindEvents() {
+    // 導覽分組下拉選單
+    document.querySelectorAll('[data-nav-group-btn]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var groupKey = btn.getAttribute('data-nav-group-btn');
+        var menu = document.getElementById('nav-menu-' + groupKey);
+        if (!menu) return;
+        var willOpen = menu.hidden;
+        closeAllNavDropdowns();
+        closeUnitPopover();
+        menu.hidden = !willOpen;
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+    });
+
+    document.querySelectorAll('.nav-dropdown').forEach(function (menu) {
+      menu.addEventListener('click', function (e) {
+        e.stopPropagation();
+      });
+    });
+
+    document.addEventListener('click', function () {
+      closeAllNavDropdowns();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeAllNavDropdowns();
+      }
+    });
+
     // 導覽與錨點跳轉
     document.querySelectorAll('[data-route], [data-route-jump]').forEach(function (el) {
       el.addEventListener('click', function (e) {
         var targetId = el.getAttribute('data-route') || el.getAttribute('data-route-jump');
         if (targetId) {
           e.preventDefault();
+          closeAllNavDropdowns();
           closeMobileDrawer();
           scrollToSection(targetId);
         }
@@ -4464,6 +5592,7 @@
     if (unitMenuBtn && unitPopover) {
       unitMenuBtn.addEventListener('click', function (e) {
         e.stopPropagation();
+        closeAllNavDropdowns();
         var nextHidden = !unitPopover.hidden;
         unitPopover.hidden = nextHidden;
         unitMenuBtn.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
@@ -4618,6 +5747,7 @@
     document.querySelectorAll('#region-filters [data-region]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.region = btn.getAttribute('data-region');
+        state.garageLimit = getInitialGarageLimit();
         syncSegmentedButtons('#region-filters', 'data-region', state.region);
         renderGarage();
       });
@@ -4627,24 +5757,67 @@
     document.querySelectorAll('#powertrain-filters [data-powertrain]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.powertrain = btn.getAttribute('data-powertrain');
+        state.garageLimit = getInitialGarageLimit();
         syncSegmentedButtons('#powertrain-filters', 'data-powertrain', state.powertrain);
         renderGarage();
       });
     });
 
-    // 世代篩選（全部 / 現代 / 經典）
+    // 驅動方式篩選
+    document.querySelectorAll('#drive-filters [data-drive]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.driveGroup = btn.getAttribute('data-drive');
+        state.garageLimit = getInitialGarageLimit();
+        syncSegmentedButtons('#drive-filters', 'data-drive', state.driveGroup);
+        renderGarage();
+      });
+    });
+
+    // 車身型式篩選
+    document.querySelectorAll('#body-style-filters [data-body-style]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.bodyStyle = btn.getAttribute('data-body-style');
+        state.garageLimit = getInitialGarageLimit();
+        syncSegmentedButtons('#body-style-filters', 'data-body-style', state.bodyStyle);
+        renderGarage();
+      });
+    });
+
+    // 年代篩選（2020s / 2010s / 2000s / 1990s / ≤1989）
     document.querySelectorAll('#era-filters [data-era]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.era = btn.getAttribute('data-era');
+        state.garageLimit = getInitialGarageLimit();
         syncSegmentedButtons('#era-filters', 'data-era', state.era);
         renderGarage();
       });
     });
 
+    // 手機版進階篩選展開／收合
+    var garageFiltersToggleBtn = document.getElementById('garage-filters-toggle-btn');
+    if (garageFiltersToggleBtn) {
+      garageFiltersToggleBtn.addEventListener('click', function () {
+        state.garageFiltersExpanded = !state.garageFiltersExpanded;
+        syncGarageMobileFilterToggle();
+      });
+    }
+
+    // 紐柏林北環實測紀錄快速篩選
+    var ringOnlyBtn = document.getElementById('ring-only-btn');
+    if (ringOnlyBtn) {
+      ringOnlyBtn.addEventListener('click', function () {
+        state.ringOnly = !state.ringOnly;
+        state.garageLimit = getInitialGarageLimit();
+        syncRingOnlyButton();
+        renderGarage();
+      });
+    }
+
     // 品牌分類與品牌篩選
     document.querySelectorAll('#brand-category-filters [data-brand-cat]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.brandCategory = btn.getAttribute('data-brand-cat');
+        state.garageLimit = getInitialGarageLimit();
         syncSegmentedButtons('#brand-category-filters', 'data-brand-cat', state.brandCategory);
         renderGarage();
       });
@@ -4654,15 +5827,38 @@
     if (brandSelect) {
       brandSelect.addEventListener('change', function () {
         state.brandName = brandSelect.value || 'all';
+        state.garageLimit = getInitialGarageLimit();
         renderGarage();
       });
     }
 
-    // 搜尋與排序
+    // 搜尋與排序（加入防抖動提升 250 輛車輸入流暢度）
     var searchInput = document.getElementById('car-search');
+    var searchClearBtn = document.getElementById('car-search-clear-btn');
     if (searchInput) {
       searchInput.addEventListener('input', function () {
-        state.search = searchInput.value;
+        var val = searchInput.value;
+        if (searchClearBtn) searchClearBtn.hidden = !val;
+        if (state.searchDebounceTimer) {
+          window.clearTimeout(state.searchDebounceTimer);
+        }
+        state.searchDebounceTimer = window.setTimeout(function () {
+          state.search = val;
+          state.garageLimit = getInitialGarageLimit();
+          renderGarage();
+        }, 120);
+      });
+    }
+    if (searchClearBtn) {
+      searchClearBtn.addEventListener('click', function () {
+        if (state.searchDebounceTimer) window.clearTimeout(state.searchDebounceTimer);
+        state.search = '';
+        state.garageLimit = getInitialGarageLimit();
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.focus();
+        }
+        searchClearBtn.hidden = true;
         renderGarage();
       });
     }
@@ -4671,6 +5867,23 @@
     if (sortSelect) {
       sortSelect.addEventListener('change', function () {
         state.garageSort = sortSelect.value;
+        state.garageLimit = getInitialGarageLimit();
+        renderGarage();
+      });
+    }
+
+    // 車庫分批載入更多／顯示全部
+    var loadMoreBtn = document.getElementById('garage-load-more-btn');
+    if (loadMoreBtn) {
+      loadMoreBtn.addEventListener('click', function () {
+        state.garageLimit += getGarageBatchStep();
+        renderGarage();
+      });
+    }
+    var showAllBtn = document.getElementById('garage-show-all-btn');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', function () {
+        state.garageLimit = cars.length;
         renderGarage();
       });
     }
@@ -4993,13 +6206,26 @@
       });
     }
 
-    // 性能二選一問答模式切換
-    document.querySelectorAll('#quiz-mode-controls [data-quiz-mode]').forEach(function (btn) {
+    // 性價比與推重比價值排行榜切換
+    document.querySelectorAll('#value-metric-controls [data-value-metric]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        state.quizMode = btn.getAttribute('data-quiz-mode');
-        syncSegmentedButtons('#quiz-mode-controls', 'data-quiz-mode', state.quizMode);
-        generateQuizRound();
-        renderQuizArena(false);
+        state.valueMetric = btn.getAttribute('data-value-metric');
+        syncSegmentedButtons('#value-metric-controls', 'data-value-metric', state.valueMetric);
+        renderValueAnalysis();
+      });
+    });
+    document.querySelectorAll('#value-pt-controls [data-value-pt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.valuePowertrain = btn.getAttribute('data-value-pt');
+        syncSegmentedButtons('#value-pt-controls', 'data-value-pt', state.valuePowertrain);
+        renderValueAnalysis();
+      });
+    });
+    document.querySelectorAll('#value-budget-controls [data-value-budget]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.valueBudget = btn.getAttribute('data-value-budget');
+        syncSegmentedButtons('#value-budget-controls', 'data-value-budget', state.valueBudget);
+        renderValueAnalysis();
       });
     });
 
@@ -5062,6 +6288,9 @@
         closeCarModal();
         closeBrandModal(false);
         closeShortcutsModal();
+        closeQuizModal();
+        closeIosInstallModal();
+        closePassportModal();
         return;
       }
 
@@ -5091,24 +6320,6 @@
         e.preventDefault();
         syncModalDuelAction(state.activeModalCarId);
         return;
-      }
-
-      // Quiz 1 / 2 / Enter 快捷鍵（無彈窗開啟時）
-      var anyModalOpen = isModalOpen ||
-        (document.getElementById('brand-modal') && !document.getElementById('brand-modal').hidden) ||
-        (document.getElementById('shortcuts-modal') && !document.getElementById('shortcuts-modal').hidden) ||
-        (document.getElementById('quick-search-modal') && !document.getElementById('quick-search-modal').hidden);
-      if (!anyModalOpen && state.quizRound) {
-        if (!state.quizAnswered && (e.key === '1' || e.key === '2')) {
-          var qSection = document.getElementById('quiz');
-          if (qSection) {
-            var qRect = qSection.getBoundingClientRect();
-            if (qRect.top < window.innerHeight && qRect.bottom > 0) {
-              answerQuiz(e.key === '1' ? state.quizRound.carA.id : state.quizRound.carB.id);
-              return;
-            }
-          }
-        }
       }
 
       if (e.key === '/') {
@@ -5536,7 +6747,7 @@
     }
 
     if (window.CarCharts && radarContainer && radarLegend) {
-      window.CarCharts.renderRadarChart(radarContainer, radarLegend, chartCars);
+      window.CarCharts.renderRadarChart(radarContainer, radarLegend, chartCars, cars.concat([customCar]));
     }
 
     if (state.compareIds.indexOf(CUSTOM_CAR_ID) !== -1) {
@@ -5716,12 +6927,2883 @@
     }
   }
 
+  /* ========================================================================
+     紐柏林北環圈速排行與距離差距換算專區
+     ======================================================================== */
+
+  var RING_LENGTH_KM = 20.832;
+
+  function getTimedRingCars() {
+    return cars
+      .filter(function (c) {
+        return c.nurburgring && typeof c.nurburgring.lapSeconds === 'number' && c.nurburgring.lapSeconds > 0;
+      })
+      .slice()
+      .sort(function (a, b) {
+        return a.nurburgring.lapSeconds - b.nurburgring.lapSeconds;
+      });
+  }
+
+  function formatRingSpeedKmh(lapSec) {
+    return (RING_LENGTH_KM / (lapSec / 3600));
+  }
+
+  function formatRingDelta(sec) {
+    if (Math.abs(sec) < 0.005) return '0.00 s';
+    return (sec > 0 ? '+' : '-') + Math.abs(sec).toFixed(2) + ' s';
+  }
+
+  function renderRingKpis(timed) {
+    var grid = document.getElementById('ring-kpi-grid');
+    if (!grid || !timed.length) return;
+    var u = U();
+    var fastest = timed[0];
+    var fastestEv = timed.find(function (c) { return c.powertrainType === 'ev'; });
+    var fastestRwd = timed.find(function (c) { return c.driveGroup === 'rwd'; });
+    var avgSec = timed.reduce(function (s, c) { return s + c.nurburgring.lapSeconds; }, 0) / timed.length;
+    var avgMin = Math.floor(avgSec / 60);
+    var avgRem = (avgSec % 60).toFixed(1).padStart(4, '0');
+    var fastSpd = u.formatSpeed(formatRingSpeedKmh(fastest.nurburgring.lapSeconds));
+
+    grid.innerHTML =
+      '<div class="ring-kpi-card">' +
+      '<span class="ring-kpi-label">全站最快紀錄</span>' +
+      '<strong class="ring-kpi-value tabular-nums">' + escapeHtml(fastest.nurburgring.lapDisplay) + '</strong>' +
+      '<span class="ring-kpi-sub">' + escapeHtml(fastest.brand + ' ' + fastest.model + ' · 均速 ' + fastSpd) + '</span>' +
+      '</div>' +
+      '<div class="ring-kpi-card">' +
+      '<span class="ring-kpi-label">最快純電單圈</span>' +
+      '<strong class="ring-kpi-value tabular-nums">' + escapeHtml(fastestEv ? fastestEv.nurburgring.lapDisplay : '—') + '</strong>' +
+      '<span class="ring-kpi-sub">' + escapeHtml(fastestEv ? fastestEv.brand + ' ' + fastestEv.model : '無紀錄') + '</span>' +
+      '</div>' +
+      '<div class="ring-kpi-card">' +
+      '<span class="ring-kpi-label">最快後驅 (RWD)</span>' +
+      '<strong class="ring-kpi-value tabular-nums">' + escapeHtml(fastestRwd ? fastestRwd.nurburgring.lapDisplay : '—') + '</strong>' +
+      '<span class="ring-kpi-sub">' + escapeHtml(fastestRwd ? fastestRwd.brand + ' ' + fastestRwd.model : '無紀錄') + '</span>' +
+      '</div>' +
+      '<div class="ring-kpi-card">' +
+      '<span class="ring-kpi-label">實測收錄總數 · 均圈</span>' +
+      '<strong class="ring-kpi-value tabular-nums">' + timed.length + ' 輛 · ' + avgMin + ':' + avgRem + '</strong>' +
+      '<span class="ring-kpi-sub">跨越多代 20.6 / 20.832 km 賽道基準</span>' +
+      '</div>';
+  }
+
+  function populateRingSelects(timed) {
+    var selA = document.getElementById('ring-car-a');
+    var selB = document.getElementById('ring-car-b');
+    if (!selA || !selB || !timed.length) return;
+
+    var ids = timed.map(function (c) { return c.id; });
+    if (ids.indexOf(state.ringCarA) === -1) state.ringCarA = timed[0].id;
+    if (ids.indexOf(state.ringCarB) === -1) state.ringCarB = (timed[6] || timed[1] || timed[0]).id;
+
+    var optsHtml = timed
+      .map(function (c, idx) {
+        return (
+          '<option value="' + escapeHtml(c.id) + '">' +
+          '#' + (idx + 1) + ' ' + escapeHtml(c.brand + ' ' + c.model) + ' (' + escapeHtml(c.nurburgring.lapDisplay) + ')' +
+          '</option>'
+        );
+      })
+      .join('');
+    selA.innerHTML = optsHtml;
+    selB.innerHTML = optsHtml;
+    selA.value = state.ringCarA;
+    selB.value = state.ringCarB;
+  }
+
+  function renderRingGapResult(timed) {
+    var el = document.getElementById('ring-gap-result');
+    if (!el || !timed.length) return;
+    var u = U();
+    var carA = timed.find(function (c) { return c.id === state.ringCarA; }) || timed[0];
+    var carB = timed.find(function (c) { return c.id === state.ringCarB; }) || timed[1] || timed[0];
+    var secA = carA.nurburgring.lapSeconds;
+    var secB = carB.nurburgring.lapSeconds;
+    var faster = secA <= secB ? carA : carB;
+    var slower = secA <= secB ? carB : carA;
+    var fastSec = Math.min(secA, secB);
+    var slowSec = Math.max(secA, secB);
+    var deltaSec = slowSec - fastSec;
+
+    var fastAvgMps = (RING_LENGTH_KM * 1000) / fastSec;
+    var slowAvgMps = (RING_LENGTH_KM * 1000) / slowSec;
+    var gapMeters = Math.round(slowAvgMps * deltaSec);
+    var carLengths = Math.max(0, Math.round(gapMeters / 4.55));
+    var slowPct = Math.max(4, Math.min(100, (fastSec / slowSec) * 100));
+
+    el.innerHTML =
+      '<div class="ring-gap-metrics">' +
+      '<div class="ring-gap-stat">' +
+      '<span class="ring-gap-stat-label">領先車款與單圈秒差</span>' +
+      '<strong class="ring-gap-stat-value tabular-nums">' + (deltaSec < 0.01 ? '平手' : deltaSec.toFixed(2) + ' 秒') + '</strong>' +
+      '<span class="ring-gap-stat-note">' + (deltaSec < 0.01 ? '兩車圈速完全相同' : escapeHtml(faster.brand + ' ' + faster.model) + ' 率先衝線') + '</span>' +
+      '</div>' +
+      '<div class="ring-gap-stat">' +
+      '<span class="ring-gap-stat-label">衝線瞬間實際距離差</span>' +
+      '<strong class="ring-gap-stat-value tabular-nums">' + gapMeters.toLocaleString() + ' 公尺</strong>' +
+      '<span class="ring-gap-stat-note">約落後 ' + carLengths.toLocaleString() + ' 個車身（以車長 4.55 m 估算）</span>' +
+      '</div>' +
+      '<div class="ring-gap-stat">' +
+      '<span class="ring-gap-stat-label">平均時速差（20.832 km）</span>' +
+      '<strong class="ring-gap-stat-value tabular-nums">' + escapeHtml(u.formatSpeed(fastAvgMps * 3.6)) + '</strong>' +
+      '<span class="ring-gap-stat-note">對照 ' + escapeHtml(u.formatSpeed(slowAvgMps * 3.6)) + '</span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="ring-track-visual">' +
+      '<div class="ring-track-row">' +
+      '<span class="ring-track-name">' + escapeHtml(faster.brand + ' ' + faster.model) + '</span>' +
+      '<div class="ring-track-rail"><div class="ring-track-fill is-fast" style="width:100%"></div></div>' +
+      '<span class="ring-track-time tabular-nums">' + escapeHtml(faster.nurburgring.lapDisplay) + '</span>' +
+      '</div>' +
+      '<div class="ring-track-row">' +
+      '<span class="ring-track-name">' + escapeHtml(slower.brand + ' ' + slower.model) + '</span>' +
+      '<div class="ring-track-rail"><div class="ring-track-fill is-slow" style="width:' + slowPct.toFixed(2) + '%"></div></div>' +
+      '<span class="ring-track-time tabular-nums">' + escapeHtml(slower.nurburgring.lapDisplay) + '</span>' +
+      '</div>' +
+      '<p class="ring-track-caption">當領先車完成 20.832 km 衝線時，後方車款依平均均速推算已完成約 ' + slowPct.toFixed(1) + '% 賽程（尚餘約 ' + gapMeters.toLocaleString() + ' 公尺）。註：少數早期紀錄原為 20.6 km 傳統區段，本換算統一以 20.832 km 基準近似對照。</p>' +
+      '</div>';
+  }
+
+  function renderRingBoard(timed) {
+    var listEl = document.getElementById('ring-board-list');
+    var statusEl = document.getElementById('ring-status');
+    if (!listEl) return;
+    var u = U();
+    var q = (state.ringSearch || '').trim().toLowerCase();
+    var fastestSec = timed.length ? timed[0].nurburgring.lapSeconds : 400;
+    var slowestSec = timed.length ? timed[timed.length - 1].nurburgring.lapSeconds : 530;
+    var spanSec = Math.max(10, slowestSec - fastestSec);
+
+    var filtered = timed.filter(function (c) {
+      if (state.ringPt !== 'all' && c.powertrainType !== state.ringPt) return false;
+      if (state.ringDrive !== 'all' && c.driveGroup !== state.ringDrive) return false;
+      if (q) {
+        var hay = (c.brand + ' ' + c.model + ' ' + c.country + ' ' + (c.nurburgring.driver || '')).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    if (statusEl) {
+      statusEl.textContent = '顯示 ' + filtered.length + ' / ' + timed.length + ' 輛實測紀錄';
+    }
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="ring-gap-result" style="text-align:center;color:var(--text-muted);">目前條件下沒有符合的紐柏林北環實測紀錄。</div>';
+      return;
+    }
+
+    var filteredIds = filtered.map(function (c) { return c.id; });
+    listEl.innerHTML = filtered
+      .map(function (c) {
+        var rank = timed.indexOf(c) + 1;
+        var sec = c.nurburgring.lapSeconds;
+        var delta = sec - fastestSec;
+        var pct = Math.max(16, 100 - ((sec - fastestSec) / spanSec) * 76);
+        var fillCls = c.powertrainType === 'ev' ? ' is-ev' : c.powertrainType === 'hybrid' ? ' is-hybrid' : '';
+        var isA = c.id === state.ringCarA;
+        var isB = c.id === state.ringCarB;
+        var avgSpd = u.formatSpeed(formatRingSpeedKmh(sec));
+
+        return (
+          '<article class="ring-row' + (isA ? ' is-selected-a' : '') + (isB ? ' is-selected-b' : '') + '">' +
+          '<span class="ring-rank tabular-nums' + (rank <= 3 ? ' is-podium' : '') + '">' + String(rank).padStart(2, '0') + '</span>' +
+          '<div class="ring-car-main">' +
+          '<img class="ring-car-thumb" src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.brand + ' ' + c.model) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+          '<div class="ring-car-info">' +
+          '<strong class="ring-car-title">' + escapeHtml(c.brand + ' ' + c.model) + '</strong>' +
+          '<span class="ring-car-meta">' + escapeHtml(c.country + ' · ' + c.year + ' · ' + c.powertrainLabel + ' · ' + (c.driveGroupLabel || c.drivetrain)) + '</span>' +
+          '</div>' +
+          '</div>' +
+          '<div class="ring-bar-col">' +
+          '<div class="ring-bar-track"><div class="ring-bar-fill' + fillCls + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+          '<span class="ring-bar-cfg">' + escapeHtml((c.nurburgring.driver || '原廠車手') + ' · ' + (c.nurburgring.trackConfig || '北環')) + '</span>' +
+          '</div>' +
+          '<div class="ring-time-col">' +
+          '<strong class="ring-time-val tabular-nums">' + escapeHtml(c.nurburgring.lapDisplay) + '</strong>' +
+          '<span class="ring-time-speed tabular-nums">均速 ' + escapeHtml(avgSpd) + '</span>' +
+          '</div>' +
+          '<div class="ring-delta-col tabular-nums">' + (rank === 1 ? '基準最快' : formatRingDelta(delta)) + '</div>' +
+          '<div class="ring-row-actions">' +
+          '<button type="button" class="ring-mini-btn' + (isA ? ' is-active-a' : '') + '" data-ring-set-a="' + escapeHtml(c.id) + '">基準 A</button>' +
+          '<button type="button" class="ring-mini-btn' + (isB ? ' is-active-b' : '') + '" data-ring-set-b="' + escapeHtml(c.id) + '">挑戰 B</button>' +
+          '<button type="button" class="ring-mini-btn" data-ring-inspect="' + escapeHtml(c.id) + '">規格</button>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    listEl.querySelectorAll('[data-ring-set-a]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.ringCarA = btn.getAttribute('data-ring-set-a');
+        renderNurburgringSection();
+      });
+    });
+    listEl.querySelectorAll('[data-ring-set-b]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.ringCarB = btn.getAttribute('data-ring-set-b');
+        renderNurburgringSection();
+      });
+    });
+    listEl.querySelectorAll('[data-ring-inspect]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openCarModal(btn.getAttribute('data-ring-inspect'), btn, 'ring', filteredIds, '北環圈速排行');
+      });
+    });
+    revealCardsInContainer(listEl, '.ring-row');
+  }
+
+  function renderNurburgringSection() {
+    var timed = getTimedRingCars();
+    if (!timed.length) return;
+    renderRingKpis(timed);
+    populateRingSelects(timed);
+    renderRingGapResult(timed);
+    renderRingBoard(timed);
+    revealCardsInContainer(document.getElementById('ring-kpi-grid'), '.ring-kpi-card');
+  }
+
+  function bindNurburgringEvents() {
+    var selA = document.getElementById('ring-car-a');
+    var selB = document.getElementById('ring-car-b');
+    var swapBtn = document.getElementById('ring-swap-btn');
+    var sendDuelBtn = document.getElementById('ring-send-duel-btn');
+    var searchEl = document.getElementById('ring-search');
+
+    if (selA) {
+      selA.addEventListener('change', function () {
+        state.ringCarA = selA.value;
+        renderNurburgringSection();
+      });
+    }
+    if (selB) {
+      selB.addEventListener('change', function () {
+        state.ringCarB = selB.value;
+        renderNurburgringSection();
+      });
+    }
+    if (swapBtn) {
+      swapBtn.addEventListener('click', function () {
+        var tmp = state.ringCarA;
+        state.ringCarA = state.ringCarB;
+        state.ringCarB = tmp;
+        renderNurburgringSection();
+      });
+    }
+    if (sendDuelBtn) {
+      sendDuelBtn.addEventListener('click', function () {
+        var pair = [state.ringCarA, state.ringCarB].filter(function (id, idx, arr) {
+          return id && arr.indexOf(id) === idx;
+        });
+        if (pair.length) {
+          state.compareIds = pair;
+          saveCompareIds();
+          updateDuelCountUI();
+          renderCompareDashboard();
+          scrollToSection('compare');
+          showToast('已將兩輛北環代表車款帶入性能對決儀表');
+        }
+      });
+    }
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        state.ringSearch = searchEl.value;
+        renderRingBoard(getTimedRingCars());
+      });
+    }
+
+    document.querySelectorAll('#ring-pt-filters [data-ring-pt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.ringPt = btn.getAttribute('data-ring-pt');
+        syncSegmentedButtons('#ring-pt-filters', 'data-ring-pt', state.ringPt);
+        renderRingBoard(getTimedRingCars());
+      });
+    });
+
+    document.querySelectorAll('#ring-drive-filters [data-ring-drive]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.ringDrive = btn.getAttribute('data-ring-drive');
+        syncSegmentedButtons('#ring-drive-filters', 'data-ring-drive', state.ringDrive);
+        renderRingBoard(getTimedRingCars());
+      });
+    });
+
+    document.querySelectorAll('[data-ring-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var timed = getTimedRingCars();
+        if (timed.length < 2) return;
+        var preset = btn.getAttribute('data-ring-preset');
+        if (preset === 'top2') {
+          state.ringCarA = timed[0].id;
+          state.ringCarB = timed[1].id;
+        } else if (preset === 'gt3-gtd') {
+          var gt3 = timed.find(function (c) { return c.model.indexOf('GT3 RS') !== -1; }) || timed[0];
+          var gtd = timed.find(function (c) { return c.model.indexOf('GTD') !== -1; }) || timed[1];
+          state.ringCarA = gt3.id;
+          state.ringCarB = gtd.id;
+        } else if (preset === 'ice-ev') {
+          var topIce = timed.find(function (c) { return c.powertrainType === 'ice'; }) || timed[0];
+          var topEv = timed.find(function (c) { return c.powertrainType === 'ev'; }) || timed[1];
+          state.ringCarA = topIce.id;
+          state.ringCarB = topEv.id;
+        } else if (preset === 'era') {
+          state.ringCarA = timed[0].id;
+          var classic = timed.slice().reverse().find(function (c) { return c.year <= 2005; }) || timed[timed.length - 1];
+          state.ringCarB = classic.id;
+        }
+        renderNurburgringSection();
+      });
+    });
+  }
+
+  /* ========================================================================
+     跨世代性能進化時間軸
+     ======================================================================== */
+
+  var TIMELINE_ERAS = [
+    {
+      key: 'pre1990',
+      period: '1919–1989',
+      title: '經典啟蒙時代',
+      desc: '機械化純粹駕馭與早期渦輪／中置引擎佈局奠基，確立近代超跑與拉力賽車的經典比例。'
+    },
+    {
+      key: '1990s',
+      period: '1990–1999',
+      title: '黃金機械世代',
+      desc: '手排、自然進氣高轉紅線與日系四大天王／歐系傳奇同場爭鳴，寫下至今仍受推崇的操控神話。'
+    },
+    {
+      key: '2000s',
+      period: '2000–2009',
+      title: 'V10・千匹崛起',
+      desc: '大排量自然進氣 V10/V12 與四渦輪 W16 同步登場，量產車極速首度叩關並突破 400 km/h。'
+    },
+    {
+      key: '2010s',
+      period: '2010–2019',
+      title: '油電與主動空力',
+      desc: '油電三神獸與雙離合器變速箱全面普及，主動尾翼與碳纖維單體座艙將單圈推進 6 分台。'
+    },
+    {
+      key: '2020s',
+      period: '2020–2025',
+      title: '純電千匹新紀元',
+      desc: '四馬達扭力分導、極端賽道 DRS 空力與 2,000 PS 等級 Megacar 把 0–100 km/h 壓進 2 秒門檻。'
+    }
+  ];
+
+  function getTimelineEraStats() {
+    return TIMELINE_ERAS.map(function (era) {
+      var list = cars.filter(function (c) { return c.eraDecade === era.key; });
+      var n = list.length || 1;
+      var avgHp = list.reduce(function (s, c) { return s + (c.horsepower || 0); }, 0) / n;
+      var maxHp = list.reduce(function (m, c) { return Math.max(m, c.horsepower || 0); }, 0);
+      var avgAccel = list.reduce(function (s, c) { return s + (c.accelZeroToHundred || 0); }, 0) / n;
+      var maxSpeed = list.reduce(function (m, c) { return Math.max(m, c.topSpeed || 0); }, 0);
+      var avgPtw = list.reduce(function (s, c) { return s + (c.powerToWeight || 0); }, 0) / n;
+      var iceCount = list.filter(function (c) { return c.powertrainType === 'ice'; }).length;
+      var hybridCount = list.filter(function (c) { return c.powertrainType === 'hybrid'; }).length;
+      var evCount = list.filter(function (c) { return c.powertrainType === 'ev'; }).length;
+      var milestones = list
+        .slice()
+        .sort(function (a, b) {
+          var scoreA = (a.horsepower || 0) * 0.65 + (a.topSpeed || 0) * 1.15 - (a.accelZeroToHundred || 5) * 35;
+          var scoreB = (b.horsepower || 0) * 0.65 + (b.topSpeed || 0) * 1.15 - (b.accelZeroToHundred || 5) * 35;
+          return scoreB - scoreA;
+        })
+        .slice(0, 8);
+      return {
+        key: era.key,
+        period: era.period,
+        title: era.title,
+        desc: era.desc,
+        count: list.length,
+        avgHp: avgHp,
+        maxHp: maxHp,
+        avgAccel: avgAccel,
+        maxSpeed: maxSpeed,
+        avgPtw: avgPtw,
+        iceCount: iceCount,
+        hybridCount: hybridCount,
+        evCount: evCount,
+        milestones: milestones
+      };
+    });
+  }
+
+  function formatTimelineMetricValue(stat, metric) {
+    var u = U();
+    if (metric === 'avgHp') return u.formatPower(stat.avgHp);
+    if (metric === 'maxHp') return u.formatPower(stat.maxHp);
+    if (metric === 'avgAccel') return stat.avgAccel.toFixed(2) + ' 秒';
+    if (metric === 'maxSpeed') return u.formatSpeed(stat.maxSpeed);
+    return Math.round(stat.avgPtw) + ' PS/t';
+  }
+
+  function getTimelineRawValue(stat, metric) {
+    var u = U();
+    if (metric === 'avgHp') return u.convertPower ? u.convertPower(stat.avgHp) : stat.avgHp;
+    if (metric === 'maxHp') return u.convertPower ? u.convertPower(stat.maxHp) : stat.maxHp;
+    if (metric === 'avgAccel') return stat.avgAccel;
+    if (metric === 'maxSpeed') return u.convertSpeed ? u.convertSpeed(stat.maxSpeed) : stat.maxSpeed;
+    return stat.avgPtw;
+  }
+
+  function renderTimelineSvgChart(stats) {
+    var wrap = document.getElementById('timeline-svg-wrap');
+    if (!wrap) return;
+    var metric = state.timelineMetric;
+    var isLowerBetter = metric === 'avgAccel';
+    var vals = stats.map(function (st) { return getTimelineRawValue(st, metric); });
+    var minV = Math.min.apply(null, vals);
+    var maxV = Math.max.apply(null, vals);
+    var padV = Math.max(1, (maxV - minV) * 0.22);
+    var lo = isLowerBetter ? Math.max(0, minV - padV * 0.7) : Math.max(0, minV - padV * 0.6);
+    var hi = maxV + padV;
+
+    var W = 900;
+    var H = 250;
+    var padL = 56;
+    var padR = 56;
+    var padT = 36;
+    var padB = 50;
+    var innerW = W - padL - padR;
+    var innerH = H - padT - padB;
+
+    var pts = stats.map(function (st, idx) {
+      var x = padL + (idx / Math.max(1, stats.length - 1)) * innerW;
+      var norm = (vals[idx] - lo) / Math.max(1e-6, hi - lo);
+      // 讓 0–100 加速數值越快（越小）越往上方呈現，視覺直覺「越高代表越強」
+      var y = isLowerBetter ? padT + norm * innerH : padT + (1 - norm) * innerH;
+      return { x: x, y: y, st: st, val: vals[idx] };
+    });
+
+    var linePath = pts
+      .map(function (p, i) { return (i === 0 ? 'M' : 'L') + p.x.toFixed(1) + ',' + p.y.toFixed(1); })
+      .join(' ');
+    var areaPath =
+      linePath +
+      ' L' + pts[pts.length - 1].x.toFixed(1) + ',' + (padT + innerH) +
+      ' L' + pts[0].x.toFixed(1) + ',' + (padT + innerH) + ' Z';
+
+    var gridSvg = [0, 0.33, 0.66, 1]
+      .map(function (f) {
+        var gy = (padT + f * innerH).toFixed(1);
+        return '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="var(--border-hairline)" stroke-dasharray="4 4" />';
+      })
+      .join('');
+
+    var nodesSvg = pts
+      .map(function (p) {
+        var active = p.st.key === state.timelineEra;
+        return (
+          '<g class="tl-node" data-tl-pick="' + escapeHtml(p.st.key) + '" style="cursor:pointer;">' +
+          '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (active ? 14 : 9) + '" fill="var(--accent-primary)" opacity="' + (active ? 0.22 : 0.08) + '" />' +
+          '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (active ? 7 : 5) + '" fill="' + (active ? 'var(--accent-primary)' : 'var(--bg-surface)') + '" stroke="var(--accent-primary)" stroke-width="2.5" />' +
+          '<text x="' + p.x.toFixed(1) + '" y="' + (p.y - 16).toFixed(1) + '" text-anchor="middle" fill="' + (active ? 'var(--accent-primary)' : 'var(--text-primary)') + '" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">' + escapeHtml(formatTimelineMetricValue(p.st, metric)) + '</text>' +
+          '<text x="' + p.x.toFixed(1) + '" y="' + (H - 22) + '" text-anchor="middle" fill="' + (active ? 'var(--text-primary)' : 'var(--text-muted)') + '" font-family="JetBrains Mono, monospace" font-size="12" font-weight="' + (active ? 700 : 500) + '">' + escapeHtml(p.st.period) + '</text>' +
+          '<text x="' + p.x.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--text-secondary)" font-size="11">' + escapeHtml(p.st.title) + '</text>' +
+          '</g>'
+        );
+      })
+      .join('');
+
+    wrap.innerHTML =
+      '<svg class="timeline-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="各世代性能演進曲線圖">' +
+      '<defs><linearGradient id="tlAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="var(--accent-primary)" stop-opacity="0.28" />' +
+      '<stop offset="100%" stop-color="var(--accent-primary)" stop-opacity="0.01" />' +
+      '</linearGradient></defs>' +
+      gridSvg +
+      '<path d="' + areaPath + '" fill="url(#tlAreaGrad)" />' +
+      '<path d="' + linePath + '" fill="none" stroke="var(--accent-primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />' +
+      nodesSvg +
+      '</svg>';
+
+    wrap.querySelectorAll('[data-tl-pick]').forEach(function (g) {
+      g.addEventListener('click', function () {
+        state.timelineEra = g.getAttribute('data-tl-pick');
+        renderTimelineSection();
+      });
+    });
+
+    var subEl = document.getElementById('timeline-chart-sub');
+    if (subEl) {
+      subEl.textContent = isLowerBetter
+        ? '數值越靠上方代表 0–100 km/h 加速越快，點擊任一時代節點切換下方里程碑車款'
+        : '點擊任一時代節點即可切換下方該時期的代表里程碑車款總覽';
+    }
+  }
+
+  function renderTimelineSection() {
+    var railEl = document.getElementById('timeline-era-rail');
+    var detailEl = document.getElementById('timeline-era-detail');
+    var cardsEl = document.getElementById('timeline-era-cards');
+    if (!railEl || !detailEl || !cardsEl) return;
+
+    var u = U();
+    var stats = getTimelineEraStats();
+    var active = stats.find(function (s) { return s.key === state.timelineEra; }) || stats[stats.length - 1];
+    state.timelineEra = active.key;
+
+    railEl.innerHTML = stats
+      .map(function (st) {
+        var isAct = st.key === active.key;
+        return (
+          '<button type="button" class="timeline-era-node' + (isAct ? ' is-active' : '') + '" role="tab" aria-selected="' + (isAct ? 'true' : 'false') + '" data-tl-era="' + escapeHtml(st.key) + '">' +
+          '<span class="timeline-era-period">' + escapeHtml(st.period) + '</span>' +
+          '<strong class="timeline-era-title">' + escapeHtml(st.title) + '</strong>' +
+          '<span class="timeline-era-stat tabular-nums">' + st.count + ' 輛 · 均 ' + escapeHtml(u.formatPower(st.avgHp)) + '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    railEl.querySelectorAll('[data-tl-era]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.timelineEra = btn.getAttribute('data-tl-era');
+        renderTimelineSection();
+      });
+    });
+
+    renderTimelineSvgChart(stats);
+
+    var totalEra = Math.max(1, active.count);
+    var icePct = (active.iceCount / totalEra) * 100;
+    var hybPct = (active.hybridCount / totalEra) * 100;
+    var evPct = (active.evCount / totalEra) * 100;
+
+    detailEl.innerHTML =
+      '<div class="timeline-detail-head">' +
+      '<div>' +
+      '<h3 class="timeline-detail-title">' + escapeHtml(active.period + ' · ' + active.title) + '</h3>' +
+      '<p class="timeline-detail-desc">' + escapeHtml(active.desc) + '</p>' +
+      '</div>' +
+      '<span class="garage-status tabular-nums">收錄 ' + active.count + ' 輛代表車款</span>' +
+      '</div>' +
+      '<div class="timeline-detail-kpis">' +
+      '<div class="timeline-kpi-box"><span>世代平均馬力</span><strong class="tabular-nums">' + escapeHtml(u.formatPower(active.avgHp)) + '</strong></div>' +
+      '<div class="timeline-kpi-box"><span>世代巔峰馬力</span><strong class="tabular-nums">' + escapeHtml(u.formatPower(active.maxHp)) + '</strong></div>' +
+      '<div class="timeline-kpi-box"><span>0–100 km/h 均值</span><strong class="tabular-nums">' + active.avgAccel.toFixed(2) + ' 秒</strong></div>' +
+      '<div class="timeline-kpi-box"><span>世代最高極速</span><strong class="tabular-nums">' + escapeHtml(u.formatSpeed(active.maxSpeed)) + '</strong></div>' +
+      '</div>' +
+      '<div class="timeline-pt-bar" role="img" aria-label="本世代動力架構占比">' +
+      '<div class="timeline-pt-seg is-ice" style="width:' + icePct.toFixed(1) + '%"></div>' +
+      '<div class="timeline-pt-seg is-hybrid" style="width:' + hybPct.toFixed(1) + '%"></div>' +
+      '<div class="timeline-pt-seg is-ev" style="width:' + evPct.toFixed(1) + '%"></div>' +
+      '</div>' +
+      '<div class="timeline-pt-legend tabular-nums">' +
+      '<span><i style="background:var(--slot-a)"></i>燃油 ' + active.iceCount + ' 輛 (' + Math.round(icePct) + '%)</span>' +
+      '<span><i style="background:var(--slot-d)"></i>油電 ' + active.hybridCount + ' 輛 (' + Math.round(hybPct) + '%)</span>' +
+      '<span><i style="background:var(--slot-b)"></i>純電 ' + active.evCount + ' 輛 (' + Math.round(evPct) + '%)</span>' +
+      '</div>';
+
+    var milestoneIds = active.milestones.map(function (c) { return c.id; });
+    cardsEl.innerHTML = active.milestones
+      .map(function (c) {
+        var inDuel = state.compareIds.indexOf(c.id) !== -1;
+        return (
+          '<article class="timeline-car-card">' +
+          '<div class="timeline-car-media">' +
+          '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.brand + ' ' + c.model) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+          '<span class="timeline-car-year tabular-nums">' + c.year + '</span>' +
+          '</div>' +
+          '<div class="timeline-car-body">' +
+          '<span class="timeline-car-meta">' + escapeHtml(c.country + ' · ' + c.powertrainLabel) + '</span>' +
+          '<h4 class="timeline-car-name">' + escapeHtml(c.brand + ' ' + c.model) + '</h4>' +
+          '<span class="timeline-car-specs tabular-nums">' + escapeHtml(u.formatPower(c.horsepower) + ' · ' + c.accelZeroToHundred.toFixed(2) + 's · ' + u.formatSpeed(c.topSpeed)) + '</span>' +
+          '<div class="timeline-car-actions">' +
+          '<button type="button" class="btn btn-subtle" data-tl-inspect="' + escapeHtml(c.id) + '">規格</button>' +
+          '<button type="button" class="btn ' + (inDuel ? 'btn-primary' : 'btn-secondary') + '" data-tl-duel="' + escapeHtml(c.id) + '">' + (inDuel ? '對決中' : '+ 對決') + '</button>' +
+          '</div>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    cardsEl.querySelectorAll('[data-tl-inspect]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openCarModal(btn.getAttribute('data-tl-inspect'), btn, 'specs', milestoneIds, active.title + ' 里程碑');
+      });
+    });
+    cardsEl.querySelectorAll('[data-tl-duel]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        toggleCompareCar(btn.getAttribute('data-tl-duel'));
+        renderTimelineSection();
+      });
+    });
+    revealCardsInContainer(cardsEl, '.timeline-car-card');
+  }
+
+  function bindTimelineEvents() {
+    document.querySelectorAll('#timeline-metric-controls [data-tl-metric]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.timelineMetric = btn.getAttribute('data-tl-metric');
+        syncSegmentedButtons('#timeline-metric-controls', 'data-tl-metric', state.timelineMetric);
+        renderTimelineSection();
+      });
+    });
+  }
+
+  /* ========================================================================
+     預算制夢幻車庫組隊挑戰 (#dream-garage)
+     ======================================================================== */
+
+  var DREAM_GARAGE_STORAGE_KEY = 'global_car_dream_garage_v1';
+
+  var DREAM_GARAGE_TIERS = [
+    {
+      key: 'starter',
+      title: '入門性能組',
+      budgetK: 300,
+      slots: 3,
+      desc: '精打細算挑戰高性價比三車組合'
+    },
+    {
+      key: 'balanced',
+      title: '平衡車庫',
+      budgetK: 600,
+      slots: 3,
+      desc: '日常、賽道與長途兼顧的經典配置'
+    },
+    {
+      key: 'trinity',
+      title: '終極四神獸',
+      budgetK: 1200,
+      slots: 4,
+      desc: '跨動力與跨洲別的四輛旗艦陣容'
+    },
+    {
+      key: 'museum',
+      title: '傳奇博物館',
+      budgetK: 3000,
+      slots: 5,
+      desc: '跨越時代與產地的五車殿堂收藏'
+    }
+  ];
+
+  function getDreamTier(key) {
+    return DREAM_GARAGE_TIERS.find(function (t) { return t.key === key; }) || DREAM_GARAGE_TIERS[1];
+  }
+
+  function loadDreamGarageStore() {
+    try {
+      var raw = window.localStorage.getItem(DREAM_GARAGE_STORAGE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (typeof parsed.tier === 'string' && DREAM_GARAGE_TIERS.some(function (t) { return t.key === parsed.tier; })) {
+            state.dgTier = parsed.tier;
+          }
+          if (Array.isArray(parsed.selectedIds)) {
+            var tier = getDreamTier(state.dgTier);
+            state.dgSelectedIds = parsed.selectedIds
+              .filter(function (id) { return cars.some(function (c) { return c.id === id; }); })
+              .slice(0, tier.slots);
+          }
+          if (Array.isArray(parsed.savedLineups)) {
+            state.dgSavedLineups = parsed.savedLineups
+              .filter(function (x) { return x && Array.isArray(x.ids) && x.ids.length > 0; })
+              .slice(0, 12);
+          }
+        }
+      }
+    } catch (_err) {
+      // 忽略本機儲存限制
+    }
+  }
+
+  function saveDreamGarageStore() {
+    try {
+      window.localStorage.setItem(
+        DREAM_GARAGE_STORAGE_KEY,
+        JSON.stringify({
+          tier: state.dgTier,
+          selectedIds: state.dgSelectedIds,
+          savedLineups: state.dgSavedLineups
+        })
+      );
+    } catch (_err) {
+      // 忽略本機儲存限制
+    }
+  }
+
+  function getDreamSelectedCars() {
+    return state.dgSelectedIds
+      .map(function (id) { return cars.find(function (c) { return c.id === id; }); })
+      .filter(Boolean);
+  }
+
+  function calcDreamSquadStats(selectedCars, tier) {
+    var count = selectedCars.length;
+    var spentK = selectedCars.reduce(function (s, c) { return s + (Number(c.priceUsdK) || 0); }, 0);
+    var remainingK = tier.budgetK - spentK;
+    var totalHp = selectedCars.reduce(function (s, c) { return s + (Number(c.horsepower) || 0); }, 0);
+    var avgAccel = count
+      ? selectedCars.reduce(function (s, c) { return s + (Number(c.accelZeroToHundred) || 5); }, 0) / count
+      : 0;
+    var maxSpeedCar = selectedCars.reduce(function (best, c) {
+      return !best || (c.topSpeed || 0) > (best.topSpeed || 0) ? c : best;
+    }, null);
+
+    var regionSet = {};
+    var ptSet = {};
+    selectedCars.forEach(function (c) {
+      regionSet[c.region] = true;
+      ptSet[c.powertrainType] = true;
+    });
+    var regionCount = Object.keys(regionSet).length;
+    var ptCount = Object.keys(ptSet).length;
+
+    // 綜合評分（滿分 100）：完整度(25) + 實力(35) + 預算掌控(15) + 跨區與動力多元(25)
+    var slotScore = (count / tier.slots) * 25;
+    var hpTarget = tier.budgetK <= 300 ? 1500 : tier.budgetK <= 600 ? 2200 : tier.budgetK <= 1200 ? 3600 : 5200;
+    var hpRatio = Math.min(1, totalHp / hpTarget);
+    var accelBonus = count ? Math.max(0, Math.min(1, (5.2 - avgAccel) / 2.7)) : 0;
+    var perfScore = hpRatio * 22 + accelBonus * 13;
+
+    var spendRatio = spentK / Math.max(1, tier.budgetK);
+    var budgetScore = 0;
+    if (count > 0 && remainingK >= 0) {
+      budgetScore = spendRatio >= 0.72 ? 15 : (spendRatio / 0.72) * 15;
+    }
+
+    var regionScore = Math.min(12.5, (regionCount / Math.min(3, tier.slots)) * 12.5);
+    var ptScore = Math.min(12.5, (ptCount / Math.min(3, tier.slots)) * 12.5);
+    var diversityScore = regionScore + ptScore;
+
+    var rawTotal = Math.round(slotScore + perfScore + budgetScore + diversityScore);
+    var score = Math.max(0, Math.min(100, count ? rawTotal : 0));
+    var grade = !count ? '—' : score >= 88 ? 'S' : score >= 76 ? 'A' : score >= 62 ? 'B' : 'C';
+
+    return {
+      count: count,
+      spentK: spentK,
+      remainingK: remainingK,
+      overBudget: remainingK < 0,
+      totalHp: totalHp,
+      avgAccel: avgAccel,
+      maxSpeedCar: maxSpeedCar,
+      regionCount: regionCount,
+      ptCount: ptCount,
+      score: score,
+      grade: grade,
+      breakdown: {
+        slot: Math.round(slotScore),
+        perf: Math.round(perfScore),
+        budget: Math.round(budgetScore),
+        diversity: Math.round(diversityScore)
+      }
+    };
+  }
+
+  function pickRecommendedDreamSquad(tier) {
+    var avgCap = tier.budgetK / tier.slots;
+    var pool = cars.filter(function (c) { return c.priceUsdK <= tier.budgetK * 0.65 && c.priceUsdK >= avgCap * 0.25; });
+    if (pool.length < tier.slots) {
+      pool = cars.filter(function (c) { return c.priceUsdK <= tier.budgetK; });
+    }
+    var bestSquad = [];
+    var bestScore = -1;
+
+    for (var trial = 0; trial < 180; trial++) {
+      var pick = [];
+      var usedIds = {};
+      var usedRegions = {};
+      var usedPts = {};
+      var rem = tier.budgetK;
+
+      for (var s = 0; s < tier.slots; s++) {
+        var slotsLeft = tier.slots - s;
+        var affordable = pool.filter(function (c) {
+          return !usedIds[c.id] && c.priceUsdK <= rem - (slotsLeft - 1) * 18;
+        });
+        if (!affordable.length) break;
+
+        // 偏好還沒覆蓋的動力與區域，加上隨機擾動讓每次推薦都有驚喜
+        affordable.sort(function (a, b) {
+          var bonusA = (usedPts[a.powertrainType] ? 0 : 1.4) + (usedRegions[a.region] ? 0 : 1.1) + Math.random() * 1.8;
+          var bonusB = (usedPts[b.powertrainType] ? 0 : 1.4) + (usedRegions[b.region] ? 0 : 1.1) + Math.random() * 1.8;
+          var valA = (a.horsepower / Math.max(15, a.priceUsdK)) * 0.35 + (a.horsepower / 1200) + bonusA;
+          var valB = (b.horsepower / Math.max(15, b.priceUsdK)) * 0.35 + (b.horsepower / 1200) + bonusB;
+          return valB - valA;
+        });
+
+        var topSlice = affordable.slice(0, Math.min(8, affordable.length));
+        var chosen = topSlice[Math.floor(Math.random() * topSlice.length)];
+        pick.push(chosen);
+        usedIds[chosen.id] = true;
+        usedRegions[chosen.region] = true;
+        usedPts[chosen.powertrainType] = true;
+        rem -= chosen.priceUsdK;
+      }
+
+      if (pick.length === tier.slots) {
+        var st = calcDreamSquadStats(pick, tier);
+        if (!st.overBudget && st.score > bestScore) {
+          bestScore = st.score;
+          bestSquad = pick;
+        }
+      }
+    }
+
+    if (bestSquad.length) {
+      state.dgSelectedIds = bestSquad.map(function (c) { return c.id; });
+      saveDreamGarageStore();
+      renderDreamGarageSection();
+      showToast('已推薦 ' + tier.title + ' 陣容（評分 ' + bestScore + ' 分）');
+    } else {
+      showToast('目前預算條件無法組成推薦陣容，請稍後再試');
+    }
+  }
+
+  function renderDreamGarageTiers() {
+    var wrap = document.getElementById('dg-tier-controls');
+    if (!wrap) return;
+    var u = U();
+    wrap.innerHTML = DREAM_GARAGE_TIERS.map(function (t) {
+      var active = t.key === state.dgTier;
+      return (
+        '<button type="button" class="dg-tier-card' + (active ? ' is-active' : '') + '" data-dg-tier="' + escapeHtml(t.key) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        '<div class="dg-tier-top">' +
+        '<span class="dg-tier-name">' + escapeHtml(t.title) + '</span>' +
+        '<span class="dg-tier-slots tabular-nums">' + t.slots + ' 輛上限</span>' +
+        '</div>' +
+        '<strong class="dg-tier-budget tabular-nums">' + escapeHtml(u.formatPrice(t.budgetK)) + '</strong>' +
+        '<span class="dg-tier-desc">' + escapeHtml(t.desc) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+
+    wrap.querySelectorAll('[data-dg-tier]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextKey = btn.getAttribute('data-dg-tier');
+        if (nextKey === state.dgTier) return;
+        state.dgTier = nextKey;
+        var nextTier = getDreamTier(nextKey);
+        if (state.dgSelectedIds.length > nextTier.slots) {
+          state.dgSelectedIds = state.dgSelectedIds.slice(0, nextTier.slots);
+        }
+        state.dgLimit = 12;
+        saveDreamGarageStore();
+        renderDreamGarageSection();
+      });
+    });
+  }
+
+  function renderDreamGarageDashboard(tier, selectedCars, stats) {
+    var u = U();
+    var titleEl = document.getElementById('dg-tier-title');
+    var spentEl = document.getElementById('dg-spent-value');
+    var capEl = document.getElementById('dg-budget-cap');
+    var remEl = document.getElementById('dg-remaining-pill');
+    var barWrap = document.getElementById('dg-progress-bar-wrap');
+    var fillEl = document.getElementById('dg-progress-fill');
+    var badgeEl = document.getElementById('dg-grade-badge');
+    var scoreEl = document.getElementById('dg-score-value');
+    var hpEl = document.getElementById('dg-total-hp');
+    var accEl = document.getElementById('dg-avg-accel');
+    var spdEl = document.getElementById('dg-max-speed');
+    var divEl = document.getElementById('dg-diversity-val');
+    var breakdownEl = document.getElementById('dg-score-breakdown');
+    var slotsEl = document.getElementById('dg-slots-grid');
+
+    if (titleEl) titleEl.textContent = tier.title + ' · ' + stats.count + ' / ' + tier.slots + ' 車位已配置';
+    if (spentEl) spentEl.textContent = u.formatPrice(stats.spentK);
+    if (capEl) capEl.textContent = '/ ' + u.formatPrice(tier.budgetK);
+    if (remEl) {
+      remEl.classList.toggle('is-over', stats.overBudget);
+      remEl.textContent = stats.overBudget
+        ? '超出 ' + u.formatPrice(Math.abs(stats.remainingK))
+        : '尚餘 ' + u.formatPrice(stats.remainingK);
+    }
+
+    var pct = Math.min(100, Math.round((stats.spentK / Math.max(1, tier.budgetK)) * 100));
+    if (barWrap) barWrap.setAttribute('aria-valuenow', String(pct));
+    if (fillEl) {
+      fillEl.style.width = pct + '%';
+      fillEl.classList.toggle('is-over', stats.overBudget);
+    }
+
+    if (badgeEl) {
+      badgeEl.textContent = stats.grade;
+      badgeEl.className = 'dg-grade-badge' + (stats.grade !== '—' ? ' grade-' + stats.grade.toLowerCase() : '');
+    }
+    if (scoreEl) scoreEl.textContent = stats.score + ' / 100';
+    if (hpEl) hpEl.textContent = stats.count ? u.formatPower(stats.totalHp) : '—';
+    if (accEl) accEl.textContent = stats.count ? stats.avgAccel.toFixed(2) + ' 秒' : '—';
+    if (spdEl) spdEl.textContent = stats.maxSpeedCar ? u.formatSpeed(stats.maxSpeedCar.topSpeed) : '—';
+    if (divEl) divEl.textContent = stats.count ? stats.regionCount + ' 洲 · ' + stats.ptCount + ' 種動力' : '—';
+
+    if (breakdownEl) {
+      breakdownEl.innerHTML =
+        '<span class="dg-bd-item">車位完整度 <strong class="tabular-nums">' + stats.breakdown.slot + '/25</strong></span>' +
+        '<span class="dg-bd-item">性能實力 <strong class="tabular-nums">' + stats.breakdown.perf + '/35</strong></span>' +
+        '<span class="dg-bd-item">預算掌控 <strong class="tabular-nums">' + stats.breakdown.budget + '/15</strong></span>' +
+        '<span class="dg-bd-item">跨區與動力多元 <strong class="tabular-nums">' + stats.breakdown.diversity + '/25</strong></span>';
+    }
+
+    if (slotsEl) {
+      var slotHtml = '';
+      var selectedIds = selectedCars.map(function (c) { return c.id; });
+      for (var i = 0; i < tier.slots; i++) {
+        var c = selectedCars[i];
+        if (c) {
+          slotHtml +=
+            '<article class="dg-slot-card is-filled">' +
+            '<div class="dg-slot-media">' +
+            '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.brand + ' ' + c.model) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+            '<span class="dg-slot-price tabular-nums">' + escapeHtml(u.formatPrice(c.priceUsdK)) + '</span>' +
+            '</div>' +
+            '<div class="dg-slot-body">' +
+            '<span class="dg-slot-meta">' + escapeHtml(c.country + ' · ' + c.year + ' · ' + c.powertrainLabel) + '</span>' +
+            '<strong class="dg-slot-name">' + escapeHtml(c.brand + ' ' + c.model) + '</strong>' +
+            '<span class="dg-slot-specs tabular-nums">' + escapeHtml(u.formatPower(c.horsepower) + ' · ' + c.accelZeroToHundred.toFixed(2) + 's') + '</span>' +
+            '<div class="dg-slot-actions">' +
+            '<button type="button" class="ring-mini-btn" data-dg-inspect="' + escapeHtml(c.id) + '">規格</button>' +
+            '<button type="button" class="ring-mini-btn is-danger" data-dg-remove="' + escapeHtml(c.id) + '">移出</button>' +
+            '</div>' +
+            '</div>' +
+            '</article>';
+        } else {
+          slotHtml +=
+            '<div class="dg-slot-card is-empty">' +
+            '<span class="dg-empty-num tabular-nums">BAY 0' + (i + 1) + '</span>' +
+            '<span class="dg-empty-hint">從下方清單挑選愛車入庫</span>' +
+            '</div>';
+        }
+      }
+      slotsEl.innerHTML = slotHtml;
+
+      slotsEl.querySelectorAll('[data-dg-remove]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-dg-remove');
+          state.dgSelectedIds = state.dgSelectedIds.filter(function (x) { return x !== id; });
+          saveDreamGarageStore();
+          renderDreamGarageSection();
+        });
+      });
+      slotsEl.querySelectorAll('[data-dg-inspect]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openCarModal(btn.getAttribute('data-dg-inspect'), btn, 'specs', selectedIds, '夢幻車庫陣容');
+        });
+      });
+    }
+
+    var savedListEl = document.getElementById('dg-saved-list');
+    var bestEl = document.getElementById('dg-best-label');
+    if (bestEl) {
+      var best = state.dgSavedLineups.reduce(function (m, x) { return Math.max(m, Number(x.score) || 0); }, 0);
+      bestEl.textContent = state.dgSavedLineups.length ? '歷史最高：' + best + ' 分' : '歷史最高：—';
+    }
+    if (savedListEl) {
+      if (!state.dgSavedLineups.length) {
+        savedListEl.innerHTML = '<span class="dg-saved-empty">尚未儲存任何陣容，配置完成後點選「儲存這組陣容」即可保留在本機瀏覽器。</span>';
+      } else {
+        savedListEl.innerHTML = state.dgSavedLineups
+          .map(function (item) {
+            var t = getDreamTier(item.tier);
+            return (
+              '<div class="dg-saved-chip">' +
+              '<button type="button" class="dg-saved-load" data-dg-load="' + escapeHtml(item.id) + '">' +
+              '<span class="dg-saved-grade">' + escapeHtml(item.grade || 'B') + '</span>' +
+              '<span><strong>' + escapeHtml(item.name || t.title) + '</strong> · <em class="tabular-nums">' + (item.score || 0) + '分 / ' + escapeHtml(u.formatPrice(item.spentK || 0)) + '</em></span>' +
+              '</button>' +
+              '<button type="button" class="dg-saved-del" data-dg-del="' + escapeHtml(item.id) + '" aria-label="刪除此紀錄">×</button>' +
+              '</div>'
+            );
+          })
+          .join('');
+
+        savedListEl.querySelectorAll('[data-dg-load]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var rec = state.dgSavedLineups.find(function (x) { return x.id === btn.getAttribute('data-dg-load'); });
+            if (!rec) return;
+            state.dgTier = rec.tier;
+            var recTier = getDreamTier(rec.tier);
+            state.dgSelectedIds = rec.ids.filter(function (id) { return cars.some(function (c) { return c.id === id; }); }).slice(0, recTier.slots);
+            saveDreamGarageStore();
+            renderDreamGarageSection();
+            showToast('已載入車庫紀錄：' + (rec.name || recTier.title));
+          });
+        });
+        savedListEl.querySelectorAll('[data-dg-del]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var delId = btn.getAttribute('data-dg-del');
+            state.dgSavedLineups = state.dgSavedLineups.filter(function (x) { return x.id !== delId; });
+            saveDreamGarageStore();
+            renderDreamGarageSection();
+          });
+        });
+      }
+    }
+  }
+
+  function renderDreamGarageCandidates(tier, stats) {
+    var gridEl = document.getElementById('dg-candidates-grid');
+    var statusEl = document.getElementById('dg-picker-status');
+    var moreBtn = document.getElementById('dg-load-more-btn');
+    if (!gridEl) return;
+
+    var u = U();
+    var q = (state.dgSearch || '').trim().toLowerCase();
+    var remaining = Math.max(0, stats.remainingK);
+
+    var filtered = cars.filter(function (c) {
+      if (state.dgPt !== 'all' && c.powertrainType !== state.dgPt) return false;
+      var inSquad = state.dgSelectedIds.indexOf(c.id) !== -1;
+      if (state.dgAffordOnly && !inSquad && c.priceUsdK > remaining) return false;
+      if (q) {
+        var hay = (c.brand + ' ' + c.model + ' ' + c.country + ' ' + c.powertrainLabel).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    filtered.sort(function (a, b) {
+      if (state.dgSort === 'price-asc') return a.priceUsdK - b.priceUsdK;
+      if (state.dgSort === 'hp-desc') return b.horsepower - a.horsepower;
+      if (state.dgSort === 'accel-asc') return a.accelZeroToHundred - b.accelZeroToHundred;
+      return (b.horsepower / Math.max(10, b.priceUsdK)) - (a.horsepower / Math.max(10, a.priceUsdK));
+    });
+
+    if (statusEl) {
+      statusEl.textContent = '符合條件候選車款 ' + filtered.length + ' / ' + cars.length + ' 輛' + (state.dgAffordOnly ? '（依剩餘預算過濾）' : '');
+    }
+
+    var shown = filtered.slice(0, state.dgLimit);
+    var shownIds = shown.map(function (c) { return c.id; });
+    var isFull = state.dgSelectedIds.length >= tier.slots;
+
+    if (!shown.length) {
+      gridEl.innerHTML = '<div class="dg-empty-filter">目前剩餘預算或篩選條件下沒有可加入的車款，可取消勾選「僅顯示剩餘預算可負擔」或先移出部分車輛。</div>';
+      if (moreBtn) moreBtn.hidden = true;
+      return;
+    }
+
+    gridEl.innerHTML = shown
+      .map(function (c) {
+        var inSquad = state.dgSelectedIds.indexOf(c.id) !== -1;
+        var cantAfford = !inSquad && c.priceUsdK > stats.remainingK;
+        var disabled = !inSquad && (isFull || cantAfford);
+        var btnLabel = inSquad ? '✓ 已入庫' : isFull ? '車位已滿' : cantAfford ? '超出預算' : '+ 入庫';
+        return (
+          '<article class="dg-cand-card' + (inSquad ? ' is-picked' : '') + '">' +
+          '<div class="dg-cand-media">' +
+          '<img src="' + escapeHtml(c.image) + '" alt="' + escapeHtml(c.brand + ' ' + c.model) + '" loading="lazy" referrerpolicy="no-referrer" />' +
+          '<span class="dg-cand-price tabular-nums">' + escapeHtml(u.formatPrice(c.priceUsdK)) + '</span>' +
+          '</div>' +
+          '<div class="dg-cand-body">' +
+          '<span class="dg-cand-meta">' + escapeHtml(c.country + ' · ' + c.year + ' · ' + c.powertrainLabel) + '</span>' +
+          '<strong class="dg-cand-title">' + escapeHtml(c.brand + ' ' + c.model) + '</strong>' +
+          '<span class="dg-cand-specs tabular-nums">' + escapeHtml(u.formatPower(c.horsepower) + ' · ' + c.accelZeroToHundred.toFixed(2) + 's · ' + u.formatSpeed(c.topSpeed)) + '</span>' +
+          '<div class="dg-cand-actions">' +
+          '<button type="button" class="btn btn-subtle" data-dg-cand-inspect="' + escapeHtml(c.id) + '">規格</button>' +
+          '<button type="button" class="btn ' + (inSquad ? 'btn-primary' : 'btn-secondary') + '" data-dg-toggle="' + escapeHtml(c.id) + '"' + (disabled ? ' disabled' : '') + '>' + btnLabel + '</button>' +
+          '</div>' +
+          '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+
+    if (moreBtn) {
+      var remainCount = filtered.length - shown.length;
+      moreBtn.hidden = remainCount <= 0;
+      moreBtn.textContent = '顯示更多候選車款（還有 ' + remainCount + ' 輛）';
+    }
+
+    gridEl.querySelectorAll('[data-dg-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-dg-toggle');
+        var idx = state.dgSelectedIds.indexOf(id);
+        if (idx !== -1) {
+          state.dgSelectedIds.splice(idx, 1);
+          saveDreamGarageStore();
+          renderDreamGarageSection();
+          return;
+        }
+        var targetCar = cars.find(function (c) { return c.id === id; });
+        if (!targetCar) return;
+        if (state.dgSelectedIds.length >= tier.slots) {
+          showToast('車位已滿，請先移出一輛車再入庫');
+          return;
+        }
+        if (targetCar.priceUsdK > stats.remainingK) {
+          showToast('剩餘預算不足，無法加入 ' + targetCar.brand + ' ' + targetCar.model);
+          return;
+        }
+        state.dgSelectedIds.push(id);
+        saveDreamGarageStore();
+        renderDreamGarageSection();
+      });
+    });
+
+    gridEl.querySelectorAll('[data-dg-cand-inspect]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openCarModal(btn.getAttribute('data-dg-cand-inspect'), btn, 'specs', shownIds, '夢幻車庫候選');
+      });
+    });
+    revealCardsInContainer(gridEl, '.dg-cand-card');
+  }
+
+  function renderDreamGarageSection() {
+    var tier = getDreamTier(state.dgTier);
+    if (!document.getElementById('dg-tier-controls')) return;
+    var selectedCars = getDreamSelectedCars();
+    var stats = calcDreamSquadStats(selectedCars, tier);
+    renderDreamGarageTiers();
+    renderDreamGarageDashboard(tier, selectedCars, stats);
+    renderDreamGarageCandidates(tier, stats);
+  }
+
+  function buildDreamGarageShareUrl() {
+    var base = window.location.href.split('#')[0].split('?')[0];
+    var params = new URLSearchParams();
+    params.set('dgTier', state.dgTier);
+    params.set('dg', state.dgSelectedIds.join(','));
+    return base + '?' + params.toString() + '#dream-garage';
+  }
+
+  function hydrateDreamGarageFromUrl() {
+    if (!window.location.search) return;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var dgParam = params.get('dg');
+      if (!dgParam) return;
+      var tierParam = params.get('dgTier');
+      if (tierParam && DREAM_GARAGE_TIERS.some(function (t) { return t.key === tierParam; })) {
+        state.dgTier = tierParam;
+      }
+      var tier = getDreamTier(state.dgTier);
+      var ids = dgParam
+        .split(',')
+        .map(function (s) { return s.trim(); })
+        .filter(function (id) { return cars.some(function (c) { return c.id === id; }); })
+        .filter(function (id, idx, arr) { return arr.indexOf(id) === idx; })
+        .slice(0, tier.slots);
+      if (ids.length) {
+        state.dgSelectedIds = ids;
+        window.setTimeout(function () {
+          showToast('已從分享連結載入夢幻車庫（' + ids.length + ' 輛）');
+          if (window.location.hash === '#dream-garage') {
+            scrollToSection('dream-garage');
+          }
+        }, 180);
+      }
+    } catch (_err) {
+      // 忽略無效網址參數
+    }
+  }
+
+  function bindDreamGarageEvents() {
+    var autoBtn = document.getElementById('dg-autofill-btn');
+    var shareBtn = document.getElementById('dg-share-btn');
+    var exportBtn = document.getElementById('dg-export-btn');
+    var saveBtn = document.getElementById('dg-save-btn');
+    var clearBtn = document.getElementById('dg-clear-btn');
+    var affordEl = document.getElementById('dg-afford-only');
+    var searchEl = document.getElementById('dg-search');
+    var sortEl = document.getElementById('dg-sort');
+    var moreBtn = document.getElementById('dg-load-more-btn');
+
+    if (autoBtn) {
+      autoBtn.addEventListener('click', function () {
+        pickRecommendedDreamSquad(getDreamTier(state.dgTier));
+      });
+    }
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        if (!state.dgSelectedIds.length) {
+          showToast('請先挑選至少一輛車再產生分享連結');
+          return;
+        }
+        copyTextToClipboard(
+          buildDreamGarageShareUrl(),
+          '已複製夢幻車庫分享連結'
+        );
+      });
+    }
+    if (exportBtn) {
+      exportBtn.addEventListener('click', function () {
+        var tier = getDreamTier(state.dgTier);
+        var selectedCars = getDreamSelectedCars();
+        if (!selectedCars.length) {
+          showToast('請先挑選至少一輛車再匯出圖卡');
+          return;
+        }
+        if (!window.CarExport || typeof window.CarExport.exportDreamGarageCard !== 'function') {
+          showToast('圖卡匯出模組尚未就緒');
+          return;
+        }
+        var stats = calcDreamSquadStats(selectedCars, tier);
+        exportBtn.disabled = true;
+        var prevLabel = exportBtn.textContent;
+        exportBtn.textContent = '產生中...';
+        window.CarExport.exportDreamGarageCard(tier, selectedCars, stats)
+          .then(function () {
+            showToast('已下載「' + tier.title + '」夢幻車庫圖卡');
+          })
+          .catch(function () {
+            showToast('圖卡匯出失敗，請稍後再試');
+          })
+          .then(function () {
+            exportBtn.disabled = false;
+            exportBtn.textContent = prevLabel;
+          });
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        state.dgSelectedIds = [];
+        saveDreamGarageStore();
+        renderDreamGarageSection();
+        showToast('已清空目前夢幻車庫車位');
+      });
+    }
+    if (saveBtn) {
+      saveBtn.addEventListener('click', function () {
+        var tier = getDreamTier(state.dgTier);
+        var selectedCars = getDreamSelectedCars();
+        if (!selectedCars.length) {
+          showToast('請先挑選至少一輛車再儲存陣容');
+          return;
+        }
+        var stats = calcDreamSquadStats(selectedCars, tier);
+        var idKey = 'dg-' + Date.now();
+        var record = {
+          id: idKey,
+          tier: tier.key,
+          name: tier.title + ' #' + (state.dgSavedLineups.length + 1),
+          ids: selectedCars.map(function (c) { return c.id; }),
+          spentK: stats.spentK,
+          score: stats.score,
+          grade: stats.grade,
+          savedAt: Date.now()
+        };
+        state.dgSavedLineups.unshift(record);
+        state.dgSavedLineups = state.dgSavedLineups.slice(0, 12);
+        saveDreamGarageStore();
+        renderDreamGarageSection();
+        showToast('已儲存「' + record.name + '」（' + record.score + ' 分 · ' + record.grade + ' 級）');
+      });
+    }
+    if (affordEl) {
+      affordEl.addEventListener('change', function () {
+        state.dgAffordOnly = Boolean(affordEl.checked);
+        state.dgLimit = 12;
+        renderDreamGarageSection();
+      });
+    }
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        state.dgSearch = searchEl.value;
+        state.dgLimit = 12;
+        var tier = getDreamTier(state.dgTier);
+        var stats = calcDreamSquadStats(getDreamSelectedCars(), tier);
+        renderDreamGarageCandidates(tier, stats);
+      });
+    }
+    if (sortEl) {
+      sortEl.addEventListener('change', function () {
+        state.dgSort = sortEl.value;
+        state.dgLimit = 12;
+        var tier = getDreamTier(state.dgTier);
+        var stats = calcDreamSquadStats(getDreamSelectedCars(), tier);
+        renderDreamGarageCandidates(tier, stats);
+      });
+    }
+    if (moreBtn) {
+      moreBtn.addEventListener('click', function () {
+        state.dgLimit += 12;
+        var tier = getDreamTier(state.dgTier);
+        var stats = calcDreamSquadStats(getDreamSelectedCars(), tier);
+        renderDreamGarageCandidates(tier, stats);
+      });
+    }
+    document.querySelectorAll('#dg-pt-filters [data-dg-pt]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.dgPt = btn.getAttribute('data-dg-pt');
+        state.dgLimit = 12;
+        syncSegmentedButtons('#dg-pt-filters', 'data-dg-pt', state.dgPt);
+        var tier = getDreamTier(state.dgTier);
+        var stats = calcDreamSquadStats(getDreamSelectedCars(), tier);
+        renderDreamGarageCandidates(tier, stats);
+      });
+    });
+  }
+
+  /* ========================================================================
+     車款彈窗直通夢幻車庫 + PWA 安裝／離線提示 + 性能盲測挑戰彈窗
+     ======================================================================== */
+
+  function syncModalDreamGarageButton(carId) {
+    var btn = document.getElementById('modal-dg-toggle');
+    if (!btn) return;
+    var inSquad = state.dgSelectedIds.indexOf(carId) !== -1;
+    btn.classList.toggle('is-in-dg', inSquad);
+    btn.setAttribute('aria-pressed', inSquad ? 'true' : 'false');
+    btn.textContent = inSquad ? '已在夢幻車庫（移出）' : '加入夢幻車庫';
+  }
+
+  function toggleDreamGarageFromModal(carId) {
+    var targetCar = getCarById(carId);
+    if (!targetCar) return;
+    var tier = getDreamTier(state.dgTier);
+    var idx = state.dgSelectedIds.indexOf(carId);
+
+    if (idx !== -1) {
+      state.dgSelectedIds.splice(idx, 1);
+      saveDreamGarageStore();
+      renderDreamGarageSection();
+      syncModalDreamGarageButton(carId);
+      showToast('已將 ' + targetCar.brand + ' ' + targetCar.model + ' 移出夢幻車庫');
+      return;
+    }
+
+    var stats = calcDreamSquadStats(getDreamSelectedCars(), tier);
+    if (state.dgSelectedIds.length >= tier.slots) {
+      showToast('「' + tier.title + '」車位已滿（' + tier.slots + ' 輛），請先移出一輛再入庫');
+      return;
+    }
+    if (targetCar.priceUsdK > stats.remainingK) {
+      showToast(
+        '「' +
+          tier.title +
+          '」剩餘預算不足（尚餘 ' +
+          formatPriceUsd(Math.max(0, stats.remainingK)) +
+          '）'
+      );
+      return;
+    }
+
+    state.dgSelectedIds.push(carId);
+    saveDreamGarageStore();
+    renderDreamGarageSection();
+    syncModalDreamGarageButton(carId);
+    showToast(
+      '已將 ' +
+        targetCar.brand +
+        ' ' +
+        targetCar.model +
+        ' 加入「' +
+        tier.title +
+        '」（' +
+        state.dgSelectedIds.length +
+        '/' +
+        tier.slots +
+        '）'
+    );
+  }
+
+  var deferredInstallPrompt = null;
+  var iosInstallLastFocus = null;
+
+  function isStandaloneDisplayMode() {
+    var mq = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    return Boolean(mq || window.navigator.standalone === true);
+  }
+
+  function isIosSafariBrowser() {
+    var ua = window.navigator.userAgent || '';
+    var isIos = /iPad|iPhone|iPod/.test(ua) || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    var isWebkit = /WebKit/.test(ua);
+    var isOtherIosBrowser = /CriOS|FxiOS|OPiOS|EdgiOS/.test(ua);
+    return isIos && isWebkit && !isOtherIosBrowser;
+  }
+
+  function openIosInstallModal() {
+    var modal = document.getElementById('ios-install-modal');
+    if (!modal) return;
+    iosInstallLastFocus = document.activeElement;
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var closeBtn = document.getElementById('ios-install-close-btn');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeIosInstallModal() {
+    var modal = document.getElementById('ios-install-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    var anyOpen = Array.prototype.some.call(document.querySelectorAll('.modal-backdrop'), function (m) {
+      return !m.hidden;
+    });
+    if (!anyOpen) document.body.style.overflow = '';
+    if (iosInstallLastFocus && typeof iosInstallLastFocus.focus === 'function') {
+      iosInstallLastFocus.focus();
+    }
+    iosInstallLastFocus = null;
+  }
+
+  function syncPwaInstallButtons() {
+    var desktopBtn = document.getElementById('pwa-install-btn');
+    var mobileBtn = document.getElementById('mobile-pwa-install-btn');
+    var standalone = isStandaloneDisplayMode();
+    var showInstall = !standalone && (Boolean(deferredInstallPrompt) || isIosSafariBrowser());
+    if (desktopBtn) desktopBtn.hidden = !showInstall;
+    if (mobileBtn) mobileBtn.hidden = !showInstall;
+  }
+
+  function triggerPwaInstall() {
+    closeMobileDrawer();
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice
+        .then(function (choice) {
+          if (choice && choice.outcome === 'accepted') {
+            showToast('感謝安裝！日後可離線開啟全球汽車性能圖鑑');
+          }
+          deferredInstallPrompt = null;
+          syncPwaInstallButtons();
+        })
+        .catch(function () {
+          deferredInstallPrompt = null;
+          syncPwaInstallButtons();
+        });
+      return;
+    }
+    if (isIosSafariBrowser() && !isStandaloneDisplayMode()) {
+      openIosInstallModal();
+    }
+  }
+
+  function setupPwaFeatures() {
+    var offlineBanner = document.getElementById('offline-indicator');
+    function syncOfflineStatus() {
+      if (!offlineBanner) return;
+      offlineBanner.hidden = window.navigator.onLine !== false;
+    }
+    syncOfflineStatus();
+    window.addEventListener('online', function () {
+      syncOfflineStatus();
+      showToast('網路連線已恢復，圖鑑已切換至即時模式');
+    });
+    window.addEventListener('offline', function () {
+      syncOfflineStatus();
+    });
+
+    var desktopBtn = document.getElementById('pwa-install-btn');
+    var mobileBtn = document.getElementById('mobile-pwa-install-btn');
+    if (desktopBtn) desktopBtn.addEventListener('click', triggerPwaInstall);
+    if (mobileBtn) mobileBtn.addEventListener('click', triggerPwaInstall);
+
+    var iosModal = document.getElementById('ios-install-modal');
+    var iosCloseBtn = document.getElementById('ios-install-close-btn');
+    var iosDoneBtn = document.getElementById('ios-install-done-btn');
+    if (iosCloseBtn) iosCloseBtn.addEventListener('click', closeIosInstallModal);
+    if (iosDoneBtn) iosDoneBtn.addEventListener('click', closeIosInstallModal);
+    if (iosModal) {
+      iosModal.addEventListener('click', function (e) {
+        if (e.target === iosModal) closeIosInstallModal();
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      syncPwaInstallButtons();
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredInstallPrompt = null;
+      syncPwaInstallButtons();
+      showToast('已成功安裝「全球汽車性能圖鑑」至主畫面');
+    });
+
+    syncPwaInstallButtons();
+  }
+
+  var QUIZ_STORAGE_KEY = 'global_car_quiz_v1';
+  var QUIZ_SPRINT_ROUNDS = 10;
+  var quizState = {
+    playMode: 'endless', // 'endless' | 'sprint'
+    mode: 'mixed',
+    streak: 0,
+    bestStreak: 0,
+    totalAnswered: 0,
+    totalCorrect: 0,
+    sprintBestScore: 0,
+    sprintBestTimeSec: 0,
+    sprintIndex: 0,
+    sprintScore: 0,
+    sprintStartedAt: 0,
+    sprintElapsedSec: 0,
+    sprintTimerId: null,
+    sprintFinished: false,
+    answered: false,
+    pair: [],
+    category: 'accel',
+    winnerId: null,
+    lastFocus: null
+  };
+
+  var QUIZ_CATEGORIES = [
+    {
+      key: 'accel',
+      tag: '加速盲測',
+      getQuestion: function () { return '哪一輛車的 ' + U().getZeroToHundredLabel() + ' 加速更快？'; },
+      getValue: function (c) { return typeof c.accelZeroToHundred === 'number' ? c.accelZeroToHundred : null; },
+      format: function (c) { return U().formatAccel(c.accelZeroToHundred); },
+      lowerIsBetter: true,
+      minGap: 0.25,
+      maxGap: 1.8
+    },
+    {
+      key: 'hp',
+      tag: '馬力盲測',
+      getQuestion: function () { return '哪一輛車的最大馬力輸出更高？'; },
+      getValue: function (c) { return typeof c.horsepower === 'number' ? c.horsepower : null; },
+      format: function (c) { return U().formatPower(c.horsepower); },
+      lowerIsBetter: false,
+      minGap: 45,
+      maxGap: 450
+    },
+    {
+      key: 'topSpeed',
+      tag: '極速盲測',
+      getQuestion: function () { return '哪一輛車的官方極速表現更高？'; },
+      getValue: function (c) { return typeof c.topSpeed === 'number' ? c.topSpeed : null; },
+      format: function (c) { return U().formatSpeed(c.topSpeed); },
+      lowerIsBetter: false,
+      minGap: 12,
+      maxGap: 95
+    },
+    {
+      key: 'price',
+      tag: '身價盲測',
+      getQuestion: function () { return '哪一輛車的參考售價（換算貨幣）更高？'; },
+      getValue: function (c) { return typeof c.priceUsdK === 'number' && c.priceUsdK > 0 ? c.priceUsdK : null; },
+      format: function (c) { return formatPriceUsd(c.priceUsdK); },
+      lowerIsBetter: false,
+      minGap: 25,
+      maxGap: 900
+    },
+    {
+      key: 'ring',
+      tag: '北環盲測',
+      getQuestion: function () { return '哪一輛車的紐柏林北環單圈成績更快？'; },
+      getValue: function (c) {
+        return c.nurburgring && typeof c.nurburgring.lapSeconds === 'number' && c.nurburgring.lapSeconds > 0
+          ? c.nurburgring.lapSeconds
+          : null;
+      },
+      format: function (c) { return c.nurburgring ? c.nurburgring.lapDisplay : '—'; },
+      lowerIsBetter: true,
+      minGap: 1.5,
+      maxGap: 40
+    }
+  ];
+
+  function loadQuizStats() {
+    try {
+      var raw = window.localStorage.getItem(QUIZ_STORAGE_KEY);
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        quizState.bestStreak = Math.max(0, Number(parsed.bestStreak) || 0);
+        quizState.totalAnswered = Math.max(0, Number(parsed.totalAnswered) || 0);
+        quizState.totalCorrect = Math.max(0, Number(parsed.totalCorrect) || 0);
+        quizState.sprintBestScore = Math.max(0, Math.min(QUIZ_SPRINT_ROUNDS, Number(parsed.sprintBestScore) || 0));
+        quizState.sprintBestTimeSec = Math.max(0, Number(parsed.sprintBestTimeSec) || 0);
+      }
+    } catch (_err) {
+      // 忽略本機儲存限制
+    }
+  }
+
+  function saveQuizStats() {
+    try {
+      window.localStorage.setItem(
+        QUIZ_STORAGE_KEY,
+        JSON.stringify({
+          bestStreak: quizState.bestStreak,
+          totalAnswered: quizState.totalAnswered,
+          totalCorrect: quizState.totalCorrect,
+          sprintBestScore: quizState.sprintBestScore,
+          sprintBestTimeSec: quizState.sprintBestTimeSec
+        })
+      );
+    } catch (_err) {
+      // 忽略本機儲存限制
+    }
+  }
+
+  function getQuizCategory(key) {
+    return QUIZ_CATEGORIES.find(function (cat) { return cat.key === key; }) || QUIZ_CATEGORIES[0];
+  }
+
+  function stopQuizSprintTimer() {
+    if (quizState.sprintTimerId) {
+      clearInterval(quizState.sprintTimerId);
+      quizState.sprintTimerId = null;
+    }
+  }
+
+  function startQuizSprintTimer() {
+    stopQuizSprintTimer();
+    quizState.sprintStartedAt = Date.now();
+    quizState.sprintElapsedSec = 0;
+    var timerEl = document.getElementById('quiz-sprint-timer');
+    if (timerEl) timerEl.textContent = '0.0s';
+    quizState.sprintTimerId = setInterval(function () {
+      quizState.sprintElapsedSec = (Date.now() - quizState.sprintStartedAt) / 1000;
+      var el = document.getElementById('quiz-sprint-timer');
+      if (el) el.textContent = quizState.sprintElapsedSec.toFixed(1) + 's';
+    }, 100);
+  }
+
+  function syncQuizSprintUI() {
+    var sprintBar = document.getElementById('quiz-sprint-bar');
+    var bestEl = document.getElementById('quiz-sprint-best');
+    var progEl = document.getElementById('quiz-sprint-progress-label');
+    var scoreEl = document.getElementById('quiz-sprint-score-label');
+    var fillEl = document.getElementById('quiz-sprint-fill');
+    var timerEl = document.getElementById('quiz-sprint-timer');
+
+    if (bestEl) {
+      bestEl.textContent = quizState.sprintBestScore > 0
+        ? '最佳競速：' + quizState.sprintBestScore + '/' + QUIZ_SPRINT_ROUNDS +
+          (quizState.sprintBestTimeSec > 0 ? ' · ' + quizState.sprintBestTimeSec.toFixed(1) + 's' : '')
+        : '最佳競速：尚未完成';
+    }
+    if (sprintBar) sprintBar.hidden = quizState.playMode !== 'sprint';
+    if (progEl) progEl.textContent = '第 ' + Math.min(QUIZ_SPRINT_ROUNDS, quizState.sprintIndex + 1) + ' / ' + QUIZ_SPRINT_ROUNDS + ' 題';
+    if (scoreEl) scoreEl.textContent = '得分 ' + quizState.sprintScore;
+    if (fillEl) {
+      var doneCount = quizState.sprintFinished ? QUIZ_SPRINT_ROUNDS : quizState.sprintIndex + (quizState.answered ? 1 : 0);
+      fillEl.style.width = Math.round((doneCount / QUIZ_SPRINT_ROUNDS) * 100) + '%';
+    }
+    if (timerEl && quizState.sprintFinished) {
+      timerEl.textContent = quizState.sprintElapsedSec.toFixed(1) + 's';
+    }
+  }
+
+  function getQuizCategoryLabel() {
+    if (quizState.mode === 'mixed') return '綜合隨機';
+    return getQuizCategory(quizState.mode).tag.replace('盲測', '');
+  }
+
+  function getQuizGradeAndVerdict(isSprint, val, elapsed) {
+    if (isSprint) {
+      if (val >= 9) return { grade: 'S', verdict: '賽道級知識庫！十題僅用 ' + elapsed + ' 秒拿下 ' + val + ' 分，堪稱性能活字典。' };
+      if (val >= 7) return { grade: 'A', verdict: '判斷俐落精準，對各國旗艦的性能級距掌握相當到位。' };
+      if (val >= 5) return { grade: 'B', verdict: '基礎紮實，再多比對幾輪紐柏林與推重比就能衝上 A 級！' };
+      return { grade: 'C', verdict: '暖身完畢！善用「對決儀表」與「數據排行」熟悉對手數據再來挑戰。' };
+    }
+    if (val >= 10) return { grade: 'S', verdict: '連續猜中 ' + val + ' 題！對跨世代車款實力差距瞭若指掌。' };
+    if (val >= 6) return { grade: 'A', verdict: '最高連勝 ' + val + ' 題，具備紮實的車壇數據直覺。' };
+    if (val >= 3) return { grade: 'B', verdict: '穩定起步，試著挑戰十題競速賽檢驗整體實力！' };
+    return { grade: 'C', verdict: '持續挑戰累積連勝紀錄，每局實測數值都能強化記憶。' };
+  }
+
+  function buildQuizExportSummary() {
+    var isSprint = quizState.playMode === 'sprint' && quizState.sprintFinished;
+    var acc = isSprint
+      ? Math.round((quizState.sprintScore / QUIZ_SPRINT_ROUNDS) * 100)
+      : (quizState.totalAnswered > 0 ? Math.round((quizState.totalCorrect / quizState.totalAnswered) * 100) : 0);
+    var elapsed = Number(quizState.sprintElapsedSec.toFixed(1));
+    var gv = getQuizGradeAndVerdict(isSprint, isSprint ? quizState.sprintScore : quizState.bestStreak, elapsed);
+    return {
+      playMode: isSprint ? 'sprint' : 'endless',
+      categoryLabel: getQuizCategoryLabel(),
+      grade: gv.grade,
+      verdict: gv.verdict,
+      score: quizState.sprintScore,
+      totalRounds: QUIZ_SPRINT_ROUNDS,
+      accuracy: acc,
+      elapsedSec: elapsed,
+      bestSprintScore: quizState.sprintBestScore,
+      bestStreak: quizState.bestStreak,
+      streak: quizState.streak,
+      totalAnswered: quizState.totalAnswered
+    };
+  }
+
+  function triggerQuizCardExport() {
+    if (!window.CarExport || typeof window.CarExport.exportQuizResultCard !== 'function') {
+      showToast('圖卡匯出模組尚未載入');
+      return;
+    }
+    var summary = buildQuizExportSummary();
+    window.CarExport.exportQuizResultCard(summary)
+      .then(function () {
+        showToast('已匯出性能盲測戰績圖卡 PNG');
+      })
+      .catch(function () {
+        showToast('匯出戰績圖卡失敗，請稍後再試');
+      });
+  }
+
+  function syncQuizStatsUI() {
+    var streakEl = document.getElementById('quiz-streak-val');
+    var bestEl = document.getElementById('quiz-best-val');
+    var accEl = document.getElementById('quiz-accuracy-val');
+    if (streakEl) streakEl.textContent = String(quizState.streak);
+    if (bestEl) bestEl.textContent = String(quizState.bestStreak);
+    if (accEl) {
+      accEl.textContent = quizState.totalAnswered > 0
+        ? Math.round((quizState.totalCorrect / quizState.totalAnswered) * 100) + '%'
+        : '—';
+    }
+    syncQuizSprintUI();
+  }
+
+  function pickQuizRound() {
+    var catKey = quizState.mode === 'mixed'
+      ? QUIZ_CATEGORIES[Math.floor(Math.random() * QUIZ_CATEGORIES.length)].key
+      : quizState.mode;
+    var cat = getQuizCategory(catKey);
+    var pool = cars.filter(function (c) { return cat.getValue(c) !== null; });
+    if (pool.length < 2) {
+      cat = QUIZ_CATEGORIES[0];
+      pool = cars.filter(function (c) { return cat.getValue(c) !== null; });
+    }
+
+    var carA = null;
+    var carB = null;
+    // 優先抽選差距具挑戰性且無平手的對手組合
+    for (var attempt = 0; attempt < 80; attempt++) {
+      var a = pool[Math.floor(Math.random() * pool.length)];
+      var b = pool[Math.floor(Math.random() * pool.length)];
+      if (!a || !b || a.id === b.id) continue;
+      var diff = Math.abs(cat.getValue(a) - cat.getValue(b));
+      if (diff >= cat.minGap && diff <= cat.maxGap) {
+        carA = a;
+        carB = b;
+        break;
+      }
+    }
+    if (!carA || !carB) {
+      for (var fallback = 0; fallback < 60; fallback++) {
+        var fa = pool[Math.floor(Math.random() * pool.length)];
+        var fb = pool[Math.floor(Math.random() * pool.length)];
+        if (fa && fb && fa.id !== fb.id && cat.getValue(fa) !== cat.getValue(fb)) {
+          carA = fa;
+          carB = fb;
+          break;
+        }
+      }
+    }
+    if (!carA || !carB) return;
+
+    var valA = cat.getValue(carA);
+    var valB = cat.getValue(carB);
+    var winner = cat.lowerIsBetter ? (valA < valB ? carA : carB) : (valA > valB ? carA : carB);
+
+    quizState.category = cat.key;
+    quizState.pair = [carA, carB];
+    quizState.winnerId = winner.id;
+    quizState.answered = false;
+    renderQuizRound();
+  }
+
+  function renderQuizRound() {
+    var cat = getQuizCategory(quizState.category);
+    var tagEl = document.getElementById('quiz-category-tag');
+    var qEl = document.getElementById('quiz-question-text');
+    var gridEl = document.getElementById('quiz-versus-grid');
+    var fbEl = document.getElementById('quiz-feedback');
+    var nextBtn = document.getElementById('quiz-next-btn');
+
+    if (tagEl) tagEl.textContent = cat.tag;
+    if (qEl) qEl.textContent = cat.getQuestion();
+    if (fbEl) {
+      fbEl.hidden = true;
+      fbEl.className = 'quiz-feedback';
+      fbEl.textContent = '';
+    }
+    if (nextBtn) nextBtn.disabled = true;
+    if (!gridEl) return;
+
+    gridEl.innerHTML = quizState.pair
+      .map(function (c, idx) {
+        return (
+          '<button type="button" class="quiz-car-card" data-quiz-pick="' +
+          escapeHtml(c.id) +
+          '">' +
+          '<div class="quiz-car-media">' +
+          '<img src="' +
+          escapeHtml(c.image) +
+          '" alt="' +
+          escapeHtml(c.brand + ' ' + c.model) +
+          '" referrerpolicy="no-referrer" />' +
+          '<span class="quiz-card-slot">' +
+          (idx === 0 ? 'A' : 'B') +
+          '</span>' +
+          '</div>' +
+          '<div class="quiz-car-body">' +
+          '<span class="quiz-car-meta">' +
+          escapeHtml(c.country + ' · ' + c.year + ' · ' + c.powertrainLabel) +
+          '</span>' +
+          '<strong class="quiz-car-name">' +
+          escapeHtml(c.brand + ' ' + c.model) +
+          '</strong>' +
+          '<span class="quiz-car-sub">' +
+          escapeHtml(c.engine) +
+          '</span>' +
+          '<div class="quiz-reveal-box" hidden>' +
+          '<span class="quiz-reveal-label">' +
+          escapeHtml(cat.tag.replace('盲測', '實測')) +
+          '</span>' +
+          '<strong class="quiz-reveal-val tabular-nums">' +
+          escapeHtml(cat.format(c)) +
+          '</strong>' +
+          '</div>' +
+          '</div>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    gridEl.querySelectorAll('.quiz-car-media img').forEach(function (img, idx) {
+      if (quizState.pair[idx]) bindImageFallback(img, quizState.pair[idx]);
+    });
+
+    gridEl.querySelectorAll('[data-quiz-pick]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (quizState.answered) return;
+        handleQuizAnswer(btn.getAttribute('data-quiz-pick'));
+      });
+    });
+
+    syncQuizStatsUI();
+  }
+
+  function handleQuizAnswer(pickedId) {
+    if (quizState.answered || quizState.pair.length < 2) return;
+    quizState.answered = true;
+    var isCorrect = pickedId === quizState.winnerId;
+    quizState.totalAnswered += 1;
+    if (isCorrect) {
+      quizState.totalCorrect += 1;
+      quizState.streak += 1;
+      if (quizState.streak > quizState.bestStreak) {
+        quizState.bestStreak = quizState.streak;
+      }
+    } else {
+      quizState.streak = 0;
+    }
+    saveQuizStats();
+    syncQuizStatsUI();
+
+    var gridEl = document.getElementById('quiz-versus-grid');
+    if (gridEl) {
+      gridEl.querySelectorAll('[data-quiz-pick]').forEach(function (card) {
+        var cid = card.getAttribute('data-quiz-pick');
+        card.disabled = true;
+        var reveal = card.querySelector('.quiz-reveal-box');
+        if (reveal) reveal.hidden = false;
+        if (cid === quizState.winnerId) {
+          card.classList.add('is-correct');
+        } else if (cid === pickedId && !isCorrect) {
+          card.classList.add('is-wrong');
+        } else {
+          card.classList.add('is-dimmed');
+        }
+      });
+    }
+
+    var cat = getQuizCategory(quizState.category);
+    var winner = quizState.pair.find(function (c) { return c.id === quizState.winnerId; });
+    var loser = quizState.pair.find(function (c) { return c.id !== quizState.winnerId; });
+    var fbEl = document.getElementById('quiz-feedback');
+    if (fbEl && winner && loser) {
+      var diffText = '';
+      if (cat.key === 'accel') {
+        diffText = '快了 ' + Math.abs(cat.getValue(winner) - cat.getValue(loser)).toFixed(2).replace(/\.?0+$/, '') + ' 秒';
+      } else if (cat.key === 'hp') {
+        diffText = '多出 ' + U().formatPower(Math.abs(cat.getValue(winner) - cat.getValue(loser)));
+      } else if (cat.key === 'topSpeed') {
+        diffText = '高出 ' + U().formatSpeed(Math.abs(cat.getValue(winner) - cat.getValue(loser)));
+      } else if (cat.key === 'price') {
+        diffText = '差距約 ' + formatPriceUsd(Math.abs(cat.getValue(winner) - cat.getValue(loser)));
+      } else if (cat.key === 'ring') {
+        diffText = '快了 ' + Math.abs(cat.getValue(winner) - cat.getValue(loser)).toFixed(2) + ' 秒';
+      }
+      fbEl.hidden = false;
+      fbEl.className = 'quiz-feedback ' + (isCorrect ? 'is-correct' : 'is-wrong');
+      fbEl.innerHTML =
+        '<strong>' +
+        (isCorrect ? '判斷精準！' : '差一點！') +
+        '</strong> ' +
+        escapeHtml(winner.brand + ' ' + winner.model) +
+        '（' +
+        escapeHtml(cat.format(winner)) +
+        '）勝過 ' +
+        escapeHtml(loser.brand + ' ' + loser.model) +
+        '（' +
+        escapeHtml(cat.format(loser)) +
+        '），' +
+        escapeHtml(diffText) +
+        '。';
+    }
+
+    if (quizState.playMode === 'sprint' && isCorrect) {
+      quizState.sprintScore += 1;
+    }
+    syncQuizSprintUI();
+
+    var nextBtn = document.getElementById('quiz-next-btn');
+    if (nextBtn) {
+      nextBtn.disabled = false;
+      if (quizState.playMode === 'sprint' && quizState.sprintIndex + 1 >= QUIZ_SPRINT_ROUNDS) {
+        nextBtn.textContent = '查看結算戰績 ›';
+      } else {
+        nextBtn.textContent = '下一題 ›';
+      }
+      nextBtn.focus();
+    }
+  }
+
+  function renderQuizSprintSummary() {
+    stopQuizSprintTimer();
+    quizState.sprintFinished = true;
+    quizState.sprintElapsedSec = Math.max(0.1, (Date.now() - quizState.sprintStartedAt) / 1000);
+    var isNewRecord =
+      quizState.sprintScore > quizState.sprintBestScore ||
+      (quizState.sprintScore === quizState.sprintBestScore &&
+        quizState.sprintBestScore > 0 &&
+        (quizState.sprintBestTimeSec === 0 || quizState.sprintElapsedSec < quizState.sprintBestTimeSec));
+    if (isNewRecord) {
+      quizState.sprintBestScore = quizState.sprintScore;
+      quizState.sprintBestTimeSec = Number(quizState.sprintElapsedSec.toFixed(1));
+      saveQuizStats();
+    }
+    syncQuizStatsUI();
+
+    var playArea = document.getElementById('quiz-play-area');
+    var summaryEl = document.getElementById('quiz-summary-card');
+    var nextBtn = document.getElementById('quiz-next-btn');
+    if (playArea) playArea.hidden = true;
+    if (nextBtn) {
+      nextBtn.disabled = false;
+      nextBtn.textContent = '再挑戰一局';
+    }
+    if (!summaryEl) return;
+    summaryEl.hidden = false;
+
+    var acc = Math.round((quizState.sprintScore / QUIZ_SPRINT_ROUNDS) * 100);
+    var gv = getQuizGradeAndVerdict(true, quizState.sprintScore, quizState.sprintElapsedSec.toFixed(1));
+    summaryEl.innerHTML =
+      '<div class="quiz-summary-head">' +
+        '<div class="quiz-summary-grade' + (gv.grade === 'S' ? ' is-s' : '') + '">' + gv.grade + '</div>' +
+        '<div>' +
+          '<h3 class="quiz-summary-title">十題競速賽完成' + (isNewRecord ? ' · 新紀錄' : '') + '</h3>' +
+          '<p class="quiz-summary-verdict">' + escapeHtml(gv.verdict) + '</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="quiz-summary-stats tabular-nums">' +
+        '<div><span>得分</span><strong>' + quizState.sprintScore + ' / ' + QUIZ_SPRINT_ROUNDS + '</strong></div>' +
+        '<div><span>答對率</span><strong>' + acc + '%</strong></div>' +
+        '<div><span>耗時</span><strong>' + quizState.sprintElapsedSec.toFixed(1) + 's</strong></div>' +
+        '<div><span>最佳紀錄</span><strong>' + quizState.sprintBestScore + '/10</strong></div>' +
+      '</div>' +
+      '<div class="quiz-summary-actions">' +
+        '<button type="button" id="quiz-summary-export-btn" class="btn btn-secondary">匯出戰績圖卡 PNG</button>' +
+        '<button type="button" id="quiz-summary-retry-btn" class="btn btn-primary">再挑戰十題競速</button>' +
+      '</div>';
+
+    var expBtn = document.getElementById('quiz-summary-export-btn');
+    var retryBtn = document.getElementById('quiz-summary-retry-btn');
+    if (expBtn) expBtn.addEventListener('click', triggerQuizCardExport);
+    if (retryBtn) retryBtn.addEventListener('click', startQuizSprint);
+  }
+
+  function startQuizSprint() {
+    quizState.sprintIndex = 0;
+    quizState.sprintScore = 0;
+    quizState.sprintFinished = false;
+    var playArea = document.getElementById('quiz-play-area');
+    var summaryEl = document.getElementById('quiz-summary-card');
+    var nextBtn = document.getElementById('quiz-next-btn');
+    if (playArea) playArea.hidden = false;
+    if (summaryEl) {
+      summaryEl.hidden = true;
+      summaryEl.innerHTML = '';
+    }
+    if (nextBtn) nextBtn.textContent = '下一題 ›';
+    startQuizSprintTimer();
+    syncQuizSprintUI();
+    pickQuizRound();
+  }
+
+  function advanceQuizNext() {
+    if (quizState.playMode === 'sprint') {
+      if (quizState.sprintFinished) {
+        startQuizSprint();
+        return;
+      }
+      if (quizState.sprintIndex + 1 >= QUIZ_SPRINT_ROUNDS) {
+        renderQuizSprintSummary();
+        return;
+      }
+      quizState.sprintIndex += 1;
+      syncQuizSprintUI();
+      pickQuizRound();
+      return;
+    }
+    pickQuizRound();
+  }
+
+  function openQuizModal(triggerEl) {
+    var modal = document.getElementById('quiz-modal');
+    if (!modal) return;
+    closeAllNavDropdowns();
+    closeMobileDrawer();
+    quizState.lastFocus = triggerEl || document.activeElement;
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (quizState.playMode === 'sprint') {
+      startQuizSprint();
+    } else {
+      var playArea = document.getElementById('quiz-play-area');
+      var summaryEl = document.getElementById('quiz-summary-card');
+      if (playArea) playArea.hidden = false;
+      if (summaryEl) summaryEl.hidden = true;
+      syncQuizSprintUI();
+      pickQuizRound();
+    }
+    var closeBtn = document.getElementById('quiz-modal-close-btn');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closeQuizModal() {
+    var modal = document.getElementById('quiz-modal');
+    if (!modal || modal.hidden) return;
+    stopQuizSprintTimer();
+    modal.hidden = true;
+    var anyOpen = Array.prototype.some.call(document.querySelectorAll('.modal-backdrop'), function (m) {
+      return !m.hidden;
+    });
+    if (!anyOpen) document.body.style.overflow = '';
+    if (quizState.lastFocus && typeof quizState.lastFocus.focus === 'function') {
+      quizState.lastFocus.focus();
+    }
+    quizState.lastFocus = null;
+  }
+
+  function setupQuizModal() {
+    loadQuizStats();
+    syncQuizStatsUI();
+
+    var openDesktop = document.getElementById('nav-quiz-open-btn');
+    var openMobile = document.getElementById('mobile-quiz-open-btn');
+    if (openDesktop) openDesktop.addEventListener('click', function () { openQuizModal(openDesktop); });
+    if (openMobile) openMobile.addEventListener('click', function () { openQuizModal(openMobile); });
+
+    var modal = document.getElementById('quiz-modal');
+    var closeBtn = document.getElementById('quiz-modal-close-btn');
+    var nextBtn = document.getElementById('quiz-next-btn');
+    var resetBtn = document.getElementById('quiz-reset-stats-btn');
+    var exportBtn = document.getElementById('quiz-export-png-btn');
+
+    if (closeBtn) closeBtn.addEventListener('click', closeQuizModal);
+    if (modal) {
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeQuizModal();
+      });
+    }
+    if (nextBtn) nextBtn.addEventListener('click', advanceQuizNext);
+    if (exportBtn) exportBtn.addEventListener('click', triggerQuizCardExport);
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        quizState.streak = 0;
+        quizState.bestStreak = 0;
+        quizState.totalAnswered = 0;
+        quizState.totalCorrect = 0;
+        quizState.sprintBestScore = 0;
+        quizState.sprintBestTimeSec = 0;
+        saveQuizStats();
+        syncQuizStatsUI();
+        showToast('已重置性能盲測本機戰績');
+      });
+    }
+
+    document.querySelectorAll('#quiz-format-bar [data-quiz-format]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var fmt = btn.getAttribute('data-quiz-format') === 'sprint' ? 'sprint' : 'endless';
+        quizState.playMode = fmt;
+        document.querySelectorAll('#quiz-format-bar [data-quiz-format]').forEach(function (b) {
+          var active = b.getAttribute('data-quiz-format') === fmt;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (fmt === 'sprint') {
+          startQuizSprint();
+        } else {
+          stopQuizSprintTimer();
+          quizState.sprintFinished = false;
+          var playArea = document.getElementById('quiz-play-area');
+          var summaryEl = document.getElementById('quiz-summary-card');
+          if (playArea) playArea.hidden = false;
+          if (summaryEl) summaryEl.hidden = true;
+          if (nextBtn) nextBtn.textContent = '下一題 ›';
+          syncQuizSprintUI();
+          pickQuizRound();
+        }
+      });
+    });
+
+    document.querySelectorAll('#quiz-mode-bar [data-quiz-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.getAttribute('data-quiz-mode') || 'mixed';
+        quizState.mode = mode;
+        document.querySelectorAll('#quiz-mode-bar [data-quiz-mode]').forEach(function (b) {
+          var active = b.getAttribute('data-quiz-mode') === mode;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        if (quizState.playMode === 'sprint') startQuizSprint();
+        else pickQuizRound();
+      });
+    });
+  }
+
+  /* ========================================================================
+     個人車迷護照與本機資料備份管理彈窗 (#passport-modal)
+     ======================================================================== */
+
+  var UNITS_STORAGE_KEY = 'global_car_units_v1';
+  var BACKUP_FORMAT_ID = 'global-car-atlas-backup';
+  var BACKUP_SCHEMA_VERSION = 1;
+
+  var passportState = {
+    activeTab: 'stats',
+    lastFocus: null,
+    pendingBackup: null,
+    resetConfirmArmed: false
+  };
+
+  function getManagedStorageSpecs() {
+    return [
+      {
+        key: FAVORITES_STORAGE_KEY,
+        label: '收藏清單',
+        describe: function () { return state.favoriteIds.length + ' 輛車款'; }
+      },
+      {
+        key: CAR_NOTES_STORAGE_KEY,
+        label: '個人單車筆記與標籤',
+        describe: function () { return countCarNoteRecords() + ' 輛車含筆記或標籤'; }
+      },
+      {
+        key: DREAM_GARAGE_STORAGE_KEY,
+        label: '夢幻車庫挑戰與存檔',
+        describe: function () {
+          return '目前 ' + state.dgSelectedIds.length + ' 輛 · 已存 ' + state.dgSavedLineups.length + ' 組陣容';
+        }
+      },
+      {
+        key: QUIZ_STORAGE_KEY,
+        label: '性能盲測挑戰戰績',
+        describe: function () {
+          return '作答 ' + quizState.totalAnswered + ' 題 · 最高連勝 ' + quizState.bestStreak;
+        }
+      },
+      {
+        key: SAVED_BUILDS_STORAGE_KEY,
+        label: '已儲存自訂改裝車',
+        describe: function () { return state.savedBuilds.length + ' 輛車款'; }
+      },
+      {
+        key: CUSTOM_SIM_STORAGE_KEY,
+        label: '自訂性能模擬器設定',
+        describe: function () { return state.customSim ? state.customSim.name : '預設配置'; }
+      },
+      {
+        key: STORAGE_KEY,
+        label: '雙車對決席位',
+        describe: function () { return state.compareIds.length + ' 個席位'; }
+      },
+      {
+        key: RECENT_STORAGE_KEY,
+        label: '近期瀏覽車款',
+        describe: function () { return state.recentIds.length + ' 輛紀錄'; }
+      },
+      {
+        key: UNITS_STORAGE_KEY,
+        label: '顯示單位與貨幣偏好',
+        describe: function () { return U().getSummaryBadgeText(); }
+      },
+      {
+        key: THEME_STORAGE_KEY,
+        label: '介面深淺主題',
+        describe: function () { return state.theme === 'light' ? '淺色主題' : '深色主題'; }
+      }
+    ];
+  }
+
+  function getLocalStorageItemBytes(key) {
+    try {
+      var val = window.localStorage.getItem(key);
+      if (!val) return 0;
+      return new Blob([val]).size;
+    } catch (_err) {
+      return 0;
+    }
+  }
+
+  function formatByteLabel(bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes < 1024) return bytes + ' B';
+    return (bytes / 1024).toFixed(bytes >= 10240 ? 0 : 1) + ' KB';
+  }
+
+  function collectPassportSampleCars() {
+    var seen = {};
+    var pool = [];
+    function pushId(id) {
+      if (seen[id]) return;
+      var c = getCarById(id);
+      if (c) {
+        seen[id] = true;
+        pool.push(c);
+      }
+    }
+    state.favoriteIds.forEach(pushId);
+    state.recentIds.forEach(pushId);
+    state.dgSelectedIds.forEach(pushId);
+    state.dgSavedLineups.forEach(function (rec) {
+      if (rec && Array.isArray(rec.ids)) rec.ids.forEach(pushId);
+    });
+    return pool;
+  }
+
+  function renderPassportStorageBadge() {
+    var pill = document.getElementById('passport-storage-total');
+    if (!pill) return;
+    var totalBytes = getManagedStorageSpecs().reduce(function (sum, spec) {
+      return sum + getLocalStorageItemBytes(spec.key);
+    }, 0);
+    pill.textContent = '本機使用 ' + formatByteLabel(totalBytes);
+  }
+
+  function renderPassportStats() {
+    renderPassportStorageBadge();
+    var kpiGrid = document.getElementById('passport-kpi-grid');
+    var ptBars = document.getElementById('passport-pt-bars');
+    var ptSampleEl = document.getElementById('passport-pt-sample');
+    var countryList = document.getElementById('passport-country-list');
+    var badgeGrid = document.getElementById('passport-badge-grid');
+    var badgeCountEl = document.getElementById('passport-badge-count');
+
+    var sampleCars = collectPassportSampleCars();
+    var totalAcc = quizState.totalAnswered > 0
+      ? Math.round((quizState.totalCorrect / quizState.totalAnswered) * 100) + '%'
+      : '—';
+
+    if (kpiGrid) {
+      kpiGrid.innerHTML =
+        '<div class="passport-kpi-cell">' +
+          '<span class="passport-kpi-label">已收藏車款</span>' +
+          '<strong class="passport-kpi-val tabular-nums">' + state.favoriteIds.length + '</strong>' +
+          '<span class="passport-kpi-sub">占全館 ' + Math.round((state.favoriteIds.length / Math.max(1, cars.length)) * 100) + '%</span>' +
+        '</div>' +
+        '<div class="passport-kpi-cell">' +
+          '<span class="passport-kpi-label">夢幻車庫紀錄</span>' +
+          '<strong class="passport-kpi-val tabular-nums">' + state.dgSavedLineups.length + ' 組</strong>' +
+          '<span class="passport-kpi-sub">目前編制 ' + state.dgSelectedIds.length + ' 輛 · 自訂車 ' + state.savedBuilds.length + ' 輛</span>' +
+        '</div>' +
+        '<div class="passport-kpi-cell">' +
+          '<span class="passport-kpi-label">盲測最高連勝</span>' +
+          '<strong class="passport-kpi-val tabular-nums">' + quizState.bestStreak + '</strong>' +
+          '<span class="passport-kpi-sub">累積答對率 ' + totalAcc + '（' + quizState.totalAnswered + ' 題）</span>' +
+        '</div>' +
+        '<div class="passport-kpi-cell">' +
+          '<span class="passport-kpi-label">關注車款樣本</span>' +
+          '<strong class="passport-kpi-val tabular-nums">' + sampleCars.length + '</strong>' +
+          '<span class="passport-kpi-sub">收藏 / 夢幻車庫 / 近期瀏覽聯集</span>' +
+        '</div>';
+    }
+
+    if (ptSampleEl) ptSampleEl.textContent = sampleCars.length + ' 輛樣本';
+    if (ptBars) {
+      if (!sampleCars.length) {
+        ptBars.innerHTML = '<p class="passport-empty">尚未累積收藏或瀏覽紀錄，開始探索車款後這裡會自動分析動力偏好。</p>';
+      } else {
+        var ptDefs = [
+          { key: 'ice', label: '內燃機', cls: 'is-ice' },
+          { key: 'hybrid', label: '油電混動', cls: 'is-hybrid' },
+          { key: 'ev', label: '純電驅動', cls: 'is-ev' }
+        ];
+        ptBars.innerHTML = ptDefs.map(function (def) {
+          var cnt = sampleCars.filter(function (c) { return c.powertrainType === def.key; }).length;
+          var pct = Math.round((cnt / sampleCars.length) * 100);
+          return (
+            '<div class="passport-bar-row">' +
+              '<div class="passport-bar-meta">' +
+                '<span>' + def.label + '</span>' +
+                '<strong class="tabular-nums">' + cnt + ' 輛 (' + pct + '%)</strong>' +
+              '</div>' +
+              '<div class="passport-bar-track">' +
+                '<div class="passport-bar-fill ' + def.cls + '" style="width:' + pct + '%"></div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+    }
+
+    if (countryList) {
+      var counts = {};
+      function addWeight(carId, weight) {
+        var c = getCarById(carId);
+        if (!c || !c.country) return;
+        counts[c.country] = (counts[c.country] || 0) + weight;
+      }
+      state.favoriteIds.forEach(function (id) { addWeight(id, 3); });
+      state.dgSelectedIds.forEach(function (id) { addWeight(id, 2); });
+      state.recentIds.forEach(function (id) { addWeight(id, 1); });
+
+      var ranked = Object.keys(counts)
+        .map(function (name) { return { name: name, score: counts[name] }; })
+        .sort(function (a, b) { return b.score - a.score; })
+        .slice(0, 5);
+
+      if (!ranked.length) {
+        countryList.innerHTML = '<p class="passport-empty">加入收藏、編組夢幻車庫或檢視車款後，會統計你最常關注的汽車產地。</p>';
+      } else {
+        countryList.innerHTML = ranked.map(function (item, idx) {
+          return (
+            '<button type="button" class="passport-country-item" data-passport-country="' + escapeHtml(item.name) + '">' +
+              '<span class="passport-country-rank tabular-nums">#' + (idx + 1) + '</span>' +
+              '<span class="passport-country-name">' + escapeHtml(item.name) + '</span>' +
+              '<span class="passport-country-score tabular-nums">熱度 ' + item.score + '</span>' +
+              '<span class="passport-country-go" aria-hidden="true">›</span>' +
+            '</button>'
+          );
+        }).join('');
+        countryList.querySelectorAll('[data-passport-country]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var cname = btn.getAttribute('data-passport-country');
+            if (!cname) return;
+            closePassportModal();
+            state.garageView = 'all';
+            state.region = 'all';
+            state.powertrain = 'all';
+            state.brandCategory = 'all';
+            state.brandName = 'all';
+            state.search = cname;
+            state.garageLimit = getInitialGarageLimit();
+            var searchEl = document.getElementById('car-search');
+            if (searchEl) searchEl.value = cname;
+            setGarageView('all');
+            renderGarage();
+            scrollToSection('garage');
+            showToast('已篩選「' + cname + '」相關車款');
+          });
+        });
+      }
+    }
+
+    // 計算六大圖鑑里程碑徽章
+    var regionMap = {};
+    var ringCount = 0;
+    sampleCars.forEach(function (c) {
+      if (c.region) regionMap[c.region] = true;
+      if (c.nurburgring && typeof c.nurburgring.lapSeconds === 'number') ringCount += 1;
+    });
+    var distinctRegions = Object.keys(regionMap).length;
+    var badges = [
+      {
+        title: '初識名駒',
+        desc: '收藏或瀏覽第 1 輛車款',
+        current: sampleCars.length,
+        target: 1
+      },
+      {
+        title: '十車典藏',
+        desc: '收藏夾達 10 輛性能車',
+        current: state.favoriteIds.length,
+        target: 10
+      },
+      {
+        title: '跨洲視野',
+        desc: '關注車款橫跨 3 個大洲',
+        current: distinctRegions,
+        target: 3
+      },
+      {
+        title: '北環常客',
+        desc: '關注 3 輛有官方北環計時的車',
+        current: ringCount,
+        target: 3
+      },
+      {
+        title: '夢幻策展人',
+        desc: '儲存至少 1 組夢幻車庫陣容',
+        current: state.dgSavedLineups.length,
+        target: 1
+      },
+      {
+        title: '盲測神手',
+        desc: '性能盲測最高連勝達 5 題',
+        current: quizState.bestStreak,
+        target: 5
+      }
+    ];
+    var unlockedCount = badges.filter(function (b) { return b.current >= b.target; }).length;
+    if (badgeCountEl) badgeCountEl.textContent = '已解鎖 ' + unlockedCount + ' / ' + badges.length;
+    if (badgeGrid) {
+      badgeGrid.innerHTML = badges.map(function (b) {
+        var unlocked = b.current >= b.target;
+        var pct = Math.min(100, Math.round((b.current / b.target) * 100));
+        return (
+          '<article class="passport-badge-card' + (unlocked ? ' is-unlocked' : '') + '">' +
+            '<div class="passport-badge-top">' +
+              '<strong class="passport-badge-title">' + escapeHtml(b.title) + '</strong>' +
+              '<span class="passport-badge-status">' + (unlocked ? '已解鎖' : '進行中') + '</span>' +
+            '</div>' +
+            '<p class="passport-badge-desc">' + escapeHtml(b.desc) + '</p>' +
+            '<div class="passport-badge-prog-row">' +
+              '<div class="passport-bar-track"><div class="passport-bar-fill' + (unlocked ? ' is-unlocked' : '') + '" style="width:' + pct + '%"></div></div>' +
+              '<span class="passport-badge-ratio tabular-nums">' + Math.min(b.current, b.target) + '/' + b.target + '</span>' +
+            '</div>' +
+          '</article>'
+        );
+      }).join('');
+    }
+  }
+
+  function renderPassportStorageList() {
+    renderPassportStorageBadge();
+    var listEl = document.getElementById('passport-storage-list');
+    if (!listEl) return;
+    listEl.innerHTML = getManagedStorageSpecs().map(function (spec) {
+      var bytes = getLocalStorageItemBytes(spec.key);
+      return (
+        '<div class="passport-storage-row">' +
+          '<div class="passport-storage-info">' +
+            '<strong class="passport-storage-label">' + escapeHtml(spec.label) + '</strong>' +
+            '<span class="passport-storage-desc">' + escapeHtml(spec.describe()) + '</span>' +
+          '</div>' +
+          '<span class="passport-storage-size tabular-nums">' + formatByteLabel(bytes) + '</span>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function buildFullBackupPayload() {
+    var data = {};
+    getManagedStorageSpecs().forEach(function (spec) {
+      try {
+        var raw = window.localStorage.getItem(spec.key);
+        if (raw !== null) {
+          if (spec.key === THEME_STORAGE_KEY) {
+            data[spec.key] = raw;
+          } else {
+            data[spec.key] = JSON.parse(raw);
+          }
+        }
+      } catch (_err) {
+        // 單鍵解析失敗時跳過
+      }
+    });
+    return {
+      format: BACKUP_FORMAT_ID,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      appTitle: '全球汽車性能圖鑑',
+      data: data
+    };
+  }
+
+  function exportBackupJsonFile() {
+    try {
+      var payload = buildFullBackupPayload();
+      var jsonStr = JSON.stringify(payload, null, 2);
+      var blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var dateTag = new Date().toISOString().slice(0, 10);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'global-car-atlas-backup-' + dateTag + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('已匯出本機紀錄備份檔（' + formatByteLabel(blob.size) + '）');
+    } catch (_err) {
+      showToast('匯出備份失敗，請確認瀏覽器支援檔案下載');
+    }
+  }
+
+  function clearImportPreview() {
+    passportState.pendingBackup = null;
+    var previewEl = document.getElementById('passport-import-preview');
+    if (previewEl) {
+      previewEl.hidden = true;
+      previewEl.innerHTML = '';
+    }
+    var inputEl = document.getElementById('passport-import-input');
+    if (inputEl) inputEl.value = '';
+  }
+
+  function renderImportPreview(payload) {
+    var previewEl = document.getElementById('passport-import-preview');
+    if (!previewEl) return;
+    var d = payload.data || {};
+    var favCount = Array.isArray(d[FAVORITES_STORAGE_KEY]) ? d[FAVORITES_STORAGE_KEY].length : 0;
+    var noteCount = d[CAR_NOTES_STORAGE_KEY] && typeof d[CAR_NOTES_STORAGE_KEY] === 'object'
+      ? Object.keys(d[CAR_NOTES_STORAGE_KEY]).length
+      : 0;
+    var dgSavedCount = d[DREAM_GARAGE_STORAGE_KEY] && Array.isArray(d[DREAM_GARAGE_STORAGE_KEY].savedLineups)
+      ? d[DREAM_GARAGE_STORAGE_KEY].savedLineups.length
+      : 0;
+    var buildCount = Array.isArray(d[SAVED_BUILDS_STORAGE_KEY]) ? d[SAVED_BUILDS_STORAGE_KEY].length : 0;
+    var quizBest = d[QUIZ_STORAGE_KEY] && typeof d[QUIZ_STORAGE_KEY].bestStreak === 'number'
+      ? d[QUIZ_STORAGE_KEY].bestStreak
+      : 0;
+    var keyCount = Object.keys(d).length;
+    var exportedLabel = payload.exportedAt
+      ? new Date(payload.exportedAt).toLocaleString('zh-TW', { hour12: false })
+      : '未知時間';
+
+    passportState.pendingBackup = payload;
+    previewEl.hidden = false;
+    previewEl.innerHTML =
+      '<div class="passport-preview-head">' +
+        '<div>' +
+          '<strong class="passport-preview-title">備份檔驗證通過</strong>' +
+          '<span class="passport-preview-meta">匯出時間：' + escapeHtml(exportedLabel) + ' · 共 ' + keyCount + ' 項紀錄</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="passport-preview-stats tabular-nums">' +
+        '<span>收藏 ' + favCount + ' 輛</span>' +
+        '<span>筆記標籤 ' + noteCount + ' 筆</span>' +
+        '<span>夢幻車庫存檔 ' + dgSavedCount + ' 組</span>' +
+        '<span>改裝車 ' + buildCount + ' 輛</span>' +
+        '<span>盲測連勝 ' + quizBest + '</span>' +
+      '</div>' +
+      '<div class="passport-preview-actions">' +
+        '<button type="button" id="passport-import-cancel-btn" class="btn btn-subtle">取消</button>' +
+        '<button type="button" id="passport-import-apply-btn" class="btn btn-primary">確認套用還原</button>' +
+      '</div>';
+
+    var cancelBtn = document.getElementById('passport-import-cancel-btn');
+    var applyBtn = document.getElementById('passport-import-apply-btn');
+    if (cancelBtn) cancelBtn.addEventListener('click', clearImportPreview);
+    if (applyBtn) applyBtn.addEventListener('click', applyPendingBackup);
+  }
+
+  function handleBackupFileChange(e) {
+    var file = e.target && e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('備份檔超過 2 MB 上限，請確認檔案正確');
+      clearImportPreview();
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || parsed.format !== BACKUP_FORMAT_ID || !parsed.data || typeof parsed.data !== 'object') {
+          showToast('無法辨識此檔案，請選擇本圖鑑匯出的 JSON 備份檔');
+          clearImportPreview();
+          return;
+        }
+        renderImportPreview(parsed);
+      } catch (_err) {
+        showToast('JSON 格式解析失敗，請確認檔案未損毀');
+        clearImportPreview();
+      }
+    };
+    reader.onerror = function () {
+      showToast('讀取檔案時發生錯誤');
+      clearImportPreview();
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function refreshAppAfterStorageChange() {
+    state.compareIds = loadSavedCompareIds();
+    state.favoriteIds = loadSavedFavoriteIds();
+    state.favTagFilter = 'all';
+    state.carNotes = loadCarNotes();
+    state.recentIds = loadRecentCarIds();
+    state.customSim = loadSavedCustomSim();
+    state.savedBuilds = loadSavedBuilds();
+    state.dgTier = 'balanced';
+    state.dgSelectedIds = [];
+    state.dgSavedLineups = [];
+    loadDreamGarageStore();
+    quizState.streak = 0;
+    quizState.bestStreak = 0;
+    quizState.totalAnswered = 0;
+    quizState.totalCorrect = 0;
+    quizState.sprintBestScore = 0;
+    quizState.sprintBestTimeSec = 0;
+    loadQuizStats();
+    syncQuizStatsUI();
+
+    var storedTheme = 'dark';
+    try {
+      if (window.localStorage.getItem(THEME_STORAGE_KEY) === 'light') storedTheme = 'light';
+    } catch (_err) {}
+    if (window.CarUnits && typeof window.CarUnits.reloadUnits === 'function') {
+      window.CarUnits.reloadUnits();
+    }
+    applyTheme(storedTheme, false);
+    updateDuelCountUI();
+    rerenderAllForUnitChange();
+    renderRecentViewedBar();
+    renderPassportStats();
+    renderPassportStorageList();
+  }
+
+  function applyPendingBackup() {
+    var payload = passportState.pendingBackup;
+    if (!payload || !payload.data) return;
+    var validKeys = getManagedStorageSpecs().map(function (s) { return s.key; });
+    var restoredCount = 0;
+
+    validKeys.forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(payload.data, key)) return;
+      var val = payload.data[key];
+      try {
+        if (key === THEME_STORAGE_KEY) {
+          var t = val === 'light' ? 'light' : 'dark';
+          window.localStorage.setItem(key, t);
+        } else {
+          window.localStorage.setItem(key, JSON.stringify(val));
+        }
+        restoredCount += 1;
+      } catch (_err) {
+        // 忽略單鍵寫入限制
+      }
+    });
+
+    clearImportPreview();
+    refreshAppAfterStorageChange();
+    showToast('已成功還原 ' + restoredCount + ' 項本機紀錄');
+  }
+
+  function disarmPassportReset() {
+    passportState.resetConfirmArmed = false;
+    var resetBtn = document.getElementById('passport-reset-btn');
+    var cancelBtn = document.getElementById('passport-reset-cancel-btn');
+    if (resetBtn) resetBtn.textContent = '清除全部紀錄';
+    if (cancelBtn) cancelBtn.hidden = true;
+  }
+
+  function handlePassportResetClick() {
+    var resetBtn = document.getElementById('passport-reset-btn');
+    var cancelBtn = document.getElementById('passport-reset-cancel-btn');
+    if (!passportState.resetConfirmArmed) {
+      passportState.resetConfirmArmed = true;
+      if (resetBtn) resetBtn.textContent = '再次確認清除';
+      if (cancelBtn) cancelBtn.hidden = false;
+      return;
+    }
+
+    getManagedStorageSpecs().forEach(function (spec) {
+      try {
+        window.localStorage.removeItem(spec.key);
+      } catch (_err) {}
+    });
+    disarmPassportReset();
+    clearImportPreview();
+    refreshAppAfterStorageChange();
+    showToast('已清除全部本機紀錄並恢復初始預設值');
+  }
+
+  function activatePassportTab(tabId) {
+    var nextTab = tabId === 'data' ? 'data' : 'stats';
+    passportState.activeTab = nextTab;
+    document.querySelectorAll('[data-passport-tab]').forEach(function (btn) {
+      var active = btn.getAttribute('data-passport-tab') === nextTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    var statsPanel = document.getElementById('passport-panel-stats');
+    var dataPanel = document.getElementById('passport-panel-data');
+    if (statsPanel) statsPanel.hidden = nextTab !== 'stats';
+    if (dataPanel) dataPanel.hidden = nextTab !== 'data';
+    if (nextTab === 'stats') {
+      renderPassportStats();
+    } else {
+      renderPassportStorageList();
+    }
+  }
+
+  function openPassportModal(triggerEl, initialTab) {
+    var modal = document.getElementById('passport-modal');
+    if (!modal) return;
+    closeAllNavDropdowns();
+    closeMobileDrawer();
+    passportState.lastFocus = triggerEl || document.activeElement;
+    disarmPassportReset();
+    clearImportPreview();
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    activatePassportTab(initialTab || 'stats');
+    var closeBtn = document.getElementById('passport-modal-close-btn');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function closePassportModal() {
+    var modal = document.getElementById('passport-modal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    disarmPassportReset();
+    var anyOpen = Array.prototype.some.call(document.querySelectorAll('.modal-backdrop'), function (m) {
+      return !m.hidden;
+    });
+    if (!anyOpen) document.body.style.overflow = '';
+    if (passportState.lastFocus && typeof passportState.lastFocus.focus === 'function') {
+      passportState.lastFocus.focus();
+    }
+    passportState.lastFocus = null;
+  }
+
+  function buildPassportExportData() {
+    var sampleCars = collectPassportSampleCars();
+    var totalAcc = quizState.totalAnswered > 0
+      ? Math.round((quizState.totalCorrect / quizState.totalAnswered) * 100) + '%'
+      : '—';
+
+    var ptDefs = [
+      { key: 'ice', label: '內燃機' },
+      { key: 'hybrid', label: '油電混動' },
+      { key: 'ev', label: '純電驅動' }
+    ];
+    var ptBreakdown = ptDefs.map(function (def) {
+      var cnt = sampleCars.filter(function (c) { return c.powertrainType === def.key; }).length;
+      return {
+        label: def.label,
+        count: cnt,
+        pct: sampleCars.length ? Math.round((cnt / sampleCars.length) * 100) : 0
+      };
+    });
+
+    var counts = {};
+    function addWeight(carId, weight) {
+      var c = getCarById(carId);
+      if (!c || !c.country) return;
+      counts[c.country] = (counts[c.country] || 0) + weight;
+    }
+    state.favoriteIds.forEach(function (id) { addWeight(id, 3); });
+    state.dgSelectedIds.forEach(function (id) { addWeight(id, 2); });
+    state.recentIds.forEach(function (id) { addWeight(id, 1); });
+
+    var topCountries = Object.keys(counts)
+      .map(function (name) { return { name: name, score: counts[name] }; })
+      .sort(function (a, b) { return b.score - a.score; })
+      .slice(0, 3);
+
+    var regionMap = {};
+    var ringCount = 0;
+    sampleCars.forEach(function (c) {
+      if (c.region) regionMap[c.region] = true;
+      if (c.nurburgring && typeof c.nurburgring.lapSeconds === 'number') ringCount += 1;
+    });
+    var distinctRegions = Object.keys(regionMap).length;
+    var badgeDefs = [
+      { title: '初識名駒', unlocked: sampleCars.length >= 1 },
+      { title: '十車典藏', unlocked: state.favoriteIds.length >= 10 },
+      { title: '跨洲視野', unlocked: distinctRegions >= 3 },
+      { title: '北環常客', unlocked: ringCount >= 3 },
+      { title: '夢幻策展人', unlocked: state.dgSavedLineups.length >= 1 },
+      { title: '盲測神手', unlocked: quizState.bestStreak >= 5 }
+    ];
+    var unlockedNames = badgeDefs.filter(function (b) { return b.unlocked; }).map(function (b) { return b.title; });
+
+    return {
+      sampleCount: sampleCars.length,
+      favoriteCount: state.favoriteIds.length,
+      dgSavedCount: state.dgSavedLineups.length,
+      quizBestStreak: quizState.bestStreak,
+      quizAccuracy: totalAcc,
+      noteCount: countCarNoteRecords(),
+      savedBuildCount: state.savedBuilds.length,
+      powertrainBreakdown: ptBreakdown,
+      topCountries: topCountries,
+      unlockedCount: unlockedNames.length,
+      totalBadges: badgeDefs.length,
+      unlockedBadgeNames: unlockedNames
+    };
+  }
+
+  function triggerPassportCardExport() {
+    if (!window.CarExport || typeof window.CarExport.exportPassportCard !== 'function') {
+      showToast('圖卡匯出模組尚未載入');
+      return;
+    }
+    var payload = buildPassportExportData();
+    window.CarExport.exportPassportCard(payload)
+      .then(function () {
+        showToast('已匯出個人車迷統計護照圖卡 PNG');
+      })
+      .catch(function () {
+        showToast('匯出護照圖卡失敗，請稍後再試');
+      });
+  }
+
+  function setupPassportModal() {
+    var triggers = [
+      document.getElementById('nav-passport-open-btn'),
+      document.getElementById('mobile-passport-open-btn'),
+      document.getElementById('footer-passport-btn')
+    ];
+    triggers.forEach(function (btn) {
+      if (btn) btn.addEventListener('click', function () { openPassportModal(btn, 'stats'); });
+    });
+
+    var modal = document.getElementById('passport-modal');
+    var closeBtn = document.getElementById('passport-modal-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', closePassportModal);
+    if (modal) {
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closePassportModal();
+      });
+    }
+
+    var tabBtns = Array.prototype.slice.call(document.querySelectorAll('[data-passport-tab]'));
+    tabBtns.forEach(function (btn, idx) {
+      btn.addEventListener('click', function () {
+        activatePassportTab(btn.getAttribute('data-passport-tab'));
+      });
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var dir = e.key === 'ArrowRight' ? 1 : -1;
+          var nextBtn = tabBtns[(idx + dir + tabBtns.length) % tabBtns.length];
+          nextBtn.focus();
+          activatePassportTab(nextBtn.getAttribute('data-passport-tab'));
+        }
+      });
+    });
+
+    var exportPngBtn = document.getElementById('passport-export-png-btn');
+    var exportBtn = document.getElementById('passport-export-btn');
+    var importInput = document.getElementById('passport-import-input');
+    var resetBtn = document.getElementById('passport-reset-btn');
+    var resetCancelBtn = document.getElementById('passport-reset-cancel-btn');
+
+    if (exportPngBtn) exportPngBtn.addEventListener('click', triggerPassportCardExport);
+    if (exportBtn) exportBtn.addEventListener('click', exportBackupJsonFile);
+    if (importInput) importInput.addEventListener('change', handleBackupFileChange);
+    if (resetBtn) resetBtn.addEventListener('click', handlePassportResetClick);
+    if (resetCancelBtn) resetCancelBtn.addEventListener('click', disarmPassportReset);
+  }
+
   function init() {
     syncThemeButtonsUI();
+    var initThemeMeta = document.querySelector('meta[name="theme-color"]');
+    if (initThemeMeta) {
+      initThemeMeta.setAttribute('content', state.theme === 'light' ? '#f4f6f9' : '#0b0e14');
+    }
     syncUnitControlsUI();
     hydrateCustomSimFromUrl();
     hydrateDuelFromUrl();
     hydrateFavoritesFromUrl();
+    loadDreamGarageStore();
+    hydrateDreamGarageFromUrl();
     renderHeroCountryTabs();
     renderHeroKpiStrip();
     renderHeroShowcase();
@@ -5737,15 +9819,25 @@
     renderCustomSimulator();
     renderSavedBuildsList();
     renderCompareDashboard();
+    renderNurburgringSection();
     renderInsightsSection();
+    renderValueAnalysis();
+    renderTimelineSection();
+    renderDreamGarageSection();
     renderBrandDirectory();
-    renderQuizArena(true);
     renderScatterSection();
     renderLeaderboard();
     bindEvents();
+    bindNurburgringEvents();
+    bindTimelineEvents();
+    bindDreamGarageEvents();
+    setupPwaFeatures();
+    setupQuizModal();
+    setupPassportModal();
     setupNavigationObserver();
     setupScrollUtilities();
     setupCarModalSwipe();
+    hydrateCarModalFromUrl();
 
     if (window.location.hash) {
       var hashId = window.location.hash.replace('#', '');
